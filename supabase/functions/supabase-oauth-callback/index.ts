@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
-import {
 import { withSentry } from "../_shared/sentry.ts";
+import {
   corsHeaders,
   SBOAUTH_TOKEN_URL,
   SBOAUTH_API_BASE,

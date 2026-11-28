@@ -56,7 +56,8 @@ snapshot of the live database.
 These features need extra Edge Function secrets and stay disabled until the
 corresponding keys are added:
 
-- Daytona (`DAYTONA_*`) — sandbox, preview and build runner
+- Daytona — configured (`DAYTONA_API_KEY`, `DAYTONA_API_URL`,
+  `DAYTONA_SNAPSHOT=lovable-base-v1`); optional tuning via `DAYTONA_*`
 - GitHub OAuth (`GITHUB_OAUTH_*`) — push generated projects to GitHub
 - NowPayments (`NOWPAYMENTS_*`) — crypto payments
 - Sentry (`SENTRY_*`) — error tracking

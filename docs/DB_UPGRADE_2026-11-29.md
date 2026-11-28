@@ -100,9 +100,14 @@ The old 17 functions (`ai-agent`, `ai-agent-v2`, `plan-chat`, `heal-claude`,
 `visual-review`, ...) are still deployed. They are no longer used by this
 codebase and can be removed later if desired; they were left untouched.
 
+Daytona is configured (2026-11-29):
+
+- `DAYTONA_API_KEY` — set
+- `DAYTONA_API_URL` — `https://app.daytona.io/api`
+- `DAYTONA_SNAPSHOT` — `lovable-base-v1`
+
 Missing Edge Function secrets (features stay disabled until added):
 
-- `DAYTONA_*` — sandbox/preview/build runner
 - `GITHUB_OAUTH_*` — GitHub sign-in and project push
 - `NOWPAYMENTS_*` — crypto payments
 - `SENTRY_*` — error reporting

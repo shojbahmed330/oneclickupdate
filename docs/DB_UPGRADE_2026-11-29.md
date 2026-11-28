@@ -66,19 +66,24 @@ Drop the schema only after the app has been verified:
 drop schema if exists backup_pre_upgrade cascade;
 ```
 
-## Important
+## Migration history
 
-- The live `supabase_migrations.schema_migrations` versions differ by a few
-  seconds from the filenames in this repo. Do **not** run `supabase db push`
-  against this project without reconciling/repairing the history first; it
-  will try to re-apply old migrations.
-- The 8 May baseline dump files (`20260508221845` .. `20260508225749`) must
-  never be run on this project. They are a snapshot of this database and
-  would duplicate tables, types and functions.
+All 88 repo migration versions are now stamped in
+`supabase_migrations.schema_migrations`, alongside 50 older legacy rows
+(which include the two manual May 8 migrations). The table has 138 rows in
+total. `supabase db push` will therefore **not** re-apply any existing
+migration; only new files will run.
+
+- The 8 May baseline dump files (`20260508221845` .. `20260508225749`) are
+  stamped as applied because their schema is already present in this
+  database. Never execute those files manually on this project.
 - Two live migrations are not in this repo:
   `20260508211140` (admin analytics function) and
-  `20260508211559` (admin function grants). They are already applied; copy
-  them from the dashboard if a full history export is needed.
+  `20260508211559` (admin function grants). They are applied; copy them
+  from the dashboard if a full history export is needed.
+- The older 50 near-duplicate history rows (timestamps a few seconds
+  earlier) are harmless; the CLI only checks whether the repo version
+  exists.
 
 ## Edge Functions
 

@@ -106,6 +106,11 @@ Daytona is configured (2026-11-29):
 - `DAYTONA_API_URL` — `https://app.daytona.io/api`
 - `DAYTONA_SNAPSHOT` — `lovable-base-v1`
 
+The `lovable-base-v1` snapshot was inactive and was activated with
+`POST /api/snapshots/<id>/activate`; a test sandbox was created and
+destroyed successfully. If the snapshot goes inactive again, activate it the
+same way before creating sandboxes.
+
 Missing Edge Function secrets (features stay disabled until added):
 
 - `GITHUB_OAUTH_*` — GitHub sign-in and project push

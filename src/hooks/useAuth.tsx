@@ -48,6 +48,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       setSession(s);
       setUser(s?.user ?? null);
       setSentryUser(s?.user ? { id: s.user.id, email: s.user.email } : null);
+      if (s) setLoading(false);
     });
 
     supabase.auth.getSession().then(async ({ data: { session: s }, error }) => {
@@ -61,7 +62,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         // references a deleted/rotated session, getUser() returns 401
         // and we force a clean signout so RLS calls don't fail later.
         const { error: getUserErr } = await supabase.auth.getUser();
-        if (getUserErr) {
+        const status = (getUserErr as { status?: number } | null)?.status;
+        // Only treat a real auth rejection as a broken session. A transient
+        // network/CORS error right after an OAuth redirect must not sign the
+        // user out and bounce them back to /auth.
+        if (getUserErr && (status === 401 || status === 403)) {
           await handleBrokenSession();
           setLoading(false);
           return;

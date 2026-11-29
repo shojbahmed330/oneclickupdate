@@ -6,7 +6,6 @@ import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 import { OAuthButtons } from "./OAuthButtons";
@@ -117,19 +116,6 @@ export const AuthForm = () => {
   /* ─── OAuth ─── */
   const oauth = async (provider: "google" | "github") => {
     setOauthBusy(provider);
-    if (provider === "google") {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
-      });
-      if (result.error) {
-        toast.error(result.error.message ?? "Google sign-in failed");
-        setOauthBusy(null);
-        return;
-      }
-      if (result.redirected) return;
-      navigate("/dashboard", { replace: true });
-      return;
-    }
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
       options: { redirectTo: `${window.location.origin}/dashboard` },

@@ -93,7 +93,7 @@ export const AuthForm = () => {
         const { error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/dashboard` },
+          options: { emailRedirectTo: `${window.location.origin}/auth` },
         });
         if (error) throw error;
         await logAuth("signup", true);
@@ -118,7 +118,10 @@ export const AuthForm = () => {
     setOauthBusy(provider);
     const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: { redirectTo: `${window.location.origin}/dashboard` },
+      // Land on /auth so the Supabase client can parse the OAuth hash before
+      // the dashboard redirect runs. Landing directly on /dashboard loses the
+      // hash when DashboardEntry redirects to /projects.
+      options: { redirectTo: `${window.location.origin}/auth` },
     });
     if (error) {
       toast.error(error.message);

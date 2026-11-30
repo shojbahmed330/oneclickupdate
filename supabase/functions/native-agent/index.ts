@@ -8,6 +8,7 @@ import { jsonResponse, NATIVE_CORS } from "../_shared/nativeBuild.ts";
 import { compileSpec } from "./spec.ts";
 import { readModelConfig } from "./models.ts";
 import {
+  addChatMessage,
   createNativeRun,
   failRun,
   saveAppSpec,
@@ -109,6 +110,23 @@ Deno.serve(withSentry("native-agent", async (req) => {
         stage: "generate",
       });
 
+      await addChatMessage(admin, {
+        projectId,
+        userId,
+        role: "user",
+        content: prompt,
+        metadata: { runId },
+      });
+      await addChatMessage(admin, {
+        projectId,
+        userId,
+        role: "assistant",
+        content:
+          `Native app spec ready: ${spec.appName} — ${spec.screens.length} screens. ` +
+          "Generating the Flutter app…",
+        metadata: { runId, spec },
+      });
+
       // Generation can outlive the 150s request limit, so it runs in the
       // background and triggers the build itself when finished.
       const task = (async () => {
@@ -131,6 +149,13 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
           const internalSecret = Deno.env.get("NATIVE_INTERNAL_SECRET");
           if (!internalSecret) throw new Error("NATIVE_INTERNAL_SECRET is not configured");
+          await addChatMessage(admin, {
+            projectId,
+            userId,
+            role: "assistant",
+            content: "The Flutter app is generated. Starting the APK build…",
+            metadata: { runId },
+          });
           const response = await fetch(
             `${supabaseUrl}/functions/v1/trigger-native-build`,
             {
@@ -150,6 +175,13 @@ Deno.serve(withSentry("native-agent", async (req) => {
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error);
           console.error("native background generation failed", message);
+          await addChatMessage(admin, {
+            projectId,
+            userId,
+            role: "assistant",
+            content: `Native generation failed: ${message}`,
+            metadata: { runId },
+          }).catch(() => {});
           await failRun(admin, runId, message).catch(() => {});
         }
       })();

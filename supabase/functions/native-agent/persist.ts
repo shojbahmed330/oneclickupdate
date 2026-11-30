@@ -143,9 +143,30 @@ export async function failRun(
   });
 }
 
+/** Best-effort chat bridge so the Studio shows what the native run is doing. */
+export async function addChatMessage(
+  admin: any,
+  input: {
+    projectId: string;
+    userId: string;
+    role: "user" | "assistant";
+    content: string;
+    metadata?: Record<string, unknown>;
+  },
+): Promise<void> {
+  const { error } = await admin.from("chat_messages").insert({
+    project_id: input.projectId,
+    user_id: input.userId,
+    role: input.role,
+    content: input.content.slice(0, 20000),
+    mode: "generate",
+    metadata: { source: "native", ...(input.metadata ?? {}) },
+  });
+  if (error) console.warn("chat message insert skipped:", error.message);
+}
+
 /** Best-effort debit; never blocks a run on a missing credits row. */
-export async function chargeRun(admin: any, userId: string): Promise<void> {
-  try {
+export async function chargeRun(admin: any, userId: string): Promise<void> {  try {
     const { data } = await admin
       .from("user_credits")
       .select("balance")

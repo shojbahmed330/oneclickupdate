@@ -14,6 +14,7 @@ import {
   planBuildTransition,
 } from "../_shared/nativeBuildLogic.ts";
 import { repairRun } from "../native-agent/repair.ts";
+import { addChatMessage } from "../native-agent/persist.ts";
 
 const EVENTS = new Set([
   "step_start",
@@ -85,6 +86,8 @@ Deno.serve(withSentry("native-build-webhook", async (req) => {
       .eq("step_key", plan.step.key);
   }
 
+  let finalApkUrl: string | null = plan.apkUrl ?? null;
+
   if (plan.buildStatus) {
     const buildPatch: Record<string, unknown> = { status: plan.buildStatus };
     if (plan.buildStatus === "running") buildPatch.started_at = now;
@@ -93,14 +96,20 @@ Deno.serve(withSentry("native-build-webhook", async (req) => {
       buildPatch.finished_at = now;
       buildPatch.error = plan.error ?? null;
     }
-    if (plan.apkUrl) buildPatch.apk_url = plan.apkUrl;
+    if (plan.apkUrl) {
+      buildPatch.apk_url = plan.apkUrl;
+      finalApkUrl = plan.apkUrl;
+    }
     if (plan.aabUrl) buildPatch.aab_url = plan.aabUrl;
 
     if (plan.buildStatus === "ready" && event.apk_path) {
       const { data: signed } = await admin.storage
         .from("apk-builds")
         .createSignedUrl(event.apk_path, 60 * 60 * 24 * 7);
-      if (signed?.signedUrl) buildPatch.apk_url = signed.signedUrl;
+      if (signed?.signedUrl) {
+        buildPatch.apk_url = signed.signedUrl;
+        finalApkUrl = signed.signedUrl;
+      }
     }
 
     await admin.from("native_builds").update(buildPatch).eq("id", build.id);
@@ -151,11 +160,42 @@ Deno.serve(withSentry("native-build-webhook", async (req) => {
   // Kick off the bounded repair loop in the background so GitHub receives a
   // fast 200 and the next build/dispatch does not block this request.
   if (plan.runStatus === "repairing" && build.run_id) {
+    await addChatMessage(admin, {
+      projectId: build.project_id,
+      userId: build.user_id,
+      role: "assistant",
+      content: "The build failed. The repair agent is fixing it and will rebuild automatically…",
+      metadata: { runId: build.run_id, buildId: build.id },
+    }).catch(() => {});
     const task = repairRun(admin, build.run_id)
       .then((decision) => console.log("repair decision", decision))
       .catch((error) => console.error("repair failed", error));
     const runtime = (globalThis as any).EdgeRuntime;
     if (runtime?.waitUntil) runtime.waitUntil(task);
+  }
+
+  if (plan.runStatus === "ready") {
+    const apkUrl = finalApkUrl;
+    await addChatMessage(admin, {
+      projectId: build.project_id,
+      userId: build.user_id,
+      role: "assistant",
+      content: apkUrl
+        ? `Your APK is ready: ${apkUrl}`
+        : "Your APK is ready.",
+      metadata: { runId: build.run_id ?? undefined, buildId: build.id, apkUrl },
+    }).catch(() => {});
+  }
+
+  if (plan.runStatus === "failed") {
+    await addChatMessage(admin, {
+      projectId: build.project_id,
+      userId: build.user_id,
+      role: "assistant",
+      content:
+        `Native build failed: ${plan.error?.[0]?.message ?? "unknown error"}`,
+      metadata: { runId: build.run_id ?? undefined, buildId: build.id },
+    }).catch(() => {});
   }
 
   return jsonResponse({ ok: true });

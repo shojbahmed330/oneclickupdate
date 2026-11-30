@@ -372,6 +372,8 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
       }
       return null;
     };
+    const current = input.workspace.get(file) ?? "";
+    let lastContent = "";
     const messages = (hint: string) => [
       { role: "system" as const, content: system(input, "text") },
       {
@@ -379,9 +381,11 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
         content:
           "The native build failed. Errors:\n" +
           raw.slice(0, 6000) +
+          `\n\nCurrent content of ${file}:\n` +
+          current.slice(0, 14000) +
           `\n\nRewrite ONLY ${file} so it fixes the errors in that file. ` +
-          "Keep every other file unchanged. Return raw Dart only, no markdown. " +
-          hint,
+          "Keep every other file unchanged. Return the complete raw Dart file only, " +
+          "no markdown, no explanation. " + hint,
       },
     ];
 
@@ -400,11 +404,16 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
             "text",
           );
           usage(response);
+          lastContent = response.content;
           dart = payload(response.content);
         }
         if (dart) break;
       }
-      if (!dart) throw new Error("no Dart class returned");
+      if (!dart) {
+        throw new Error(
+          `no Dart class returned (len ${lastContent.length}): ${lastContent.slice(0, 300)}`,
+        );
+      }
       input.workspace.set(file, dart);
       return { done: false, nextStep: input.step + 1, wrote: true, tokens, cost };
     } catch (error) {

@@ -353,29 +353,58 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
   if (input.step < files.length) {
     const file = files[input.step];
     const models = requireModelConfig();
-    try {
-      const response = await callDirect(
-        models.fallback || models.primary,
-        [
-          { role: "system", content: system(input, "text") },
-          {
-            role: "user",
-            content:
-              "The native build failed. Errors:\n" +
-              raw.slice(0, 6000) +
-              `\n\nRewrite ONLY ${file} so it fixes the errors in that file. ` +
-              "Keep every other file unchanged. Return raw Dart only, no markdown.",
-          },
-        ],
-        input.fetchImpl,
-        8000,
-        "text",
-      );
+    const usage = (response: { usage?: Record<string, unknown> }) => {
       tokens += Number(response.usage?.total_tokens ?? 0) || 0;
       const stepCost = Number(response.usage?.cost ?? 0);
       if (Number.isFinite(stepCost)) cost += stepCost;
-      const dart = cleanDart(response.content);
-      if (!dart.includes("class ")) throw new Error("no Dart class returned");
+    };
+    const payload = (content: string): string | null => {
+      const dart = cleanDart(content);
+      if (dart.includes("class ")) return dart;
+      if (dart.startsWith("{")) {
+        try {
+          const parsed = parseFilePayload(dart);
+          const entry = parsed.files.find(([path]) => path.endsWith(".dart"));
+          if (entry && entry[1].includes("class ")) return entry[1];
+        } catch {
+          // fall through to the retry below
+        }
+      }
+      return null;
+    };
+    const messages = (hint: string) => [
+      { role: "system" as const, content: system(input, "text") },
+      {
+        role: "user" as const,
+        content:
+          "The native build failed. Errors:\n" +
+          raw.slice(0, 6000) +
+          `\n\nRewrite ONLY ${file} so it fixes the errors in that file. ` +
+          "Keep every other file unchanged. Return raw Dart only, no markdown. " +
+          hint,
+      },
+    ];
+
+    try {
+      let dart: string | null = null;
+      for (const model of [models.primary, models.fallback]) {
+        if (!model) continue;
+        for (let attempt = 0; attempt < 2 && !dart; attempt++) {
+          const response = await callDirect(
+            model,
+            messages(attempt === 0
+              ? "Return the complete file, starting with its imports."
+              : "The previous answer was empty or not a Dart class. Return the whole file now."),
+            input.fetchImpl,
+            8000,
+            "text",
+          );
+          usage(response);
+          dart = payload(response.content);
+        }
+        if (dart) break;
+      }
+      if (!dart) throw new Error("no Dart class returned");
       input.workspace.set(file, dart);
       return { done: false, nextStep: input.step + 1, wrote: true, tokens, cost };
     } catch (error) {

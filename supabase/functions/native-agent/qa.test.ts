@@ -57,6 +57,16 @@ Deno.test("hardcoded API keys are rejected", () => {
   assertEquals(codes(result).includes("hardcoded_secret"), true);
 });
 
+Deno.test("Riverpod's removed valueOrNull is rejected", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "final habits = ref.watch(habitsProvider).valueOrNull;\nclass HomeScreen {}\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("forbidden_api"), true);
+});
+
 Deno.test("i18n maps must contain the same keys", () => {
   const result = validateNativeProject(workspace({
     "lib/core/i18n.dart":

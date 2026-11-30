@@ -180,6 +180,21 @@ Deno.serve(withSentry("native-agent", async (req) => {
       SHELL_PATHS.map((path) => [path, workspace.get(path) ?? ""]),
     );
 
+    // A repair is driven by the failed build's own errors; the run row may
+    // have been overwritten by an earlier repair failure.
+    let repairErrors: unknown = run.error ?? [];
+    if (repair) {
+      const { data: failedBuild } = await admin
+        .from("native_builds")
+        .select("error")
+        .eq("run_id", runId)
+        .eq("status", "failed")
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (failedBuild?.error) repairErrors = failedBuild.error;
+    }
+
     const result = repair
       ? await runRepairStep({
         workspace,
@@ -190,7 +205,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         step: Number(run.generation_step ?? 0),
         tokens: Number(run.tokens ?? 0),
         cost: Number(run.cost_estimate ?? 0),
-        errors: run.error ?? [],
+        errors: repairErrors,
       })
       : await runDirectStep({
         workspace,
@@ -217,10 +232,12 @@ Deno.serve(withSentry("native-agent", async (req) => {
     };
 
     if (result.fatal) {
+      const previous = Array.isArray(run.error) ? run.error : [];
+      const known = previous.some((item: any) => String(item?.message ?? "") === result.error);
       await updateRun(admin, runId, {
         ...patch,
         status: "failed",
-        error: [{ stage: "generating", message: result.error }],
+        error: (known ? previous : [...previous, { stage: "generating", message: result.error }]).slice(-50),
         finished_at: new Date().toISOString(),
       });
       await addChatMessage(admin, {

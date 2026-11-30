@@ -193,6 +193,23 @@ and built end to end:
 The prompt-to-app generation loop remains flaky (background model calls can
 hang); the fixture proves the build/upload/download contract end to end.
 
+### Studio visibility and functional app
+
+- `agent-files` now falls back to `project_files` when a project has no Daytona
+  sandbox, so the Studio **Code** tab shows native files (verified with
+  `lib`, `test`, `pubspec.yaml` in project `bd7942e7`).
+- Native runs post user/spec/build/APK messages to `chat_messages`, so the
+  Studio chat shows the APK link. Verified with the new build message.
+- The habit fixture now persists with Drift: adding a habit inserts a row, the
+  Today list streams from the DB, and the checkbox/detail switch toggle saved
+  state. Verified locally: `flutter analyze` clean, 5/5 tests.
+- New APK: 20,186,194 bytes (19.3 MB), 266 s to APK, ready. Signed URL:
+  `https://iezlqsacshgxlgptqwhe.supabase.co/storage/v1/object/sign/apk-builds/native/88d2d944-ea85-465b-ad0e-f5aaaafe0b35/app-apk.apk?token=eyJraWQiOiI0OGZiMGUxYi0xNjAwLTQ1MDAtYmIxYS1hMDQ3NmY2MmMxOTIiLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJhcGstYnVpbGRzL25hdGl2ZS84OGQyZDk0NC1lYTg1LTQ2NWItYWQwZS1mNWFhYWFmZTBiMzUvYXBwLWFway5hcGsiLCJzY29wZSI6ImRvd25sb2FkIiwiaWF0IjoxNzk2MDY5MjgwLCJleHAiOjE3OTY2NzQwODB9.BvcG2Juwtk1XZCQbzLjijdpf5VOfxfh0LAyrCtlqjAE`
+
+Still missing: the one-prompt model generation path needs a stale-run
+watchdog, and the Studio chat input still routes to the React agent for native
+projects.
+
 ## Next steps for the owner
 
 1. **Top up OpenRouter credits** (or swap `OPENROUTER_API_KEY` to a funded key),

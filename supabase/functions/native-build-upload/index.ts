@@ -1,9 +1,13 @@
-// Receives the finished APK from the GitHub Action and stores it in the
-// private apk-builds bucket under native/{build_id}/. Returns a 7-day signed
-// URL and records it on native_builds.
+// Receives the finished APK from the GitHub Action.
 //
-// POST /native-build-upload?build_id=...&kind=apk  (raw binary body)
-// Header: x-build-secret
+// action=prepare (default for the workflow):
+//   POST ?build_id=...&kind=apk&action=prepare
+//   -> { uploadUrl, path } ; the workflow PUTs the binary straight to Storage
+//      so the Edge function never holds the APK in memory.
+//
+// Direct binary upload remains supported for small artifacts:
+//   POST ?build_id=...&kind=apk  (raw body)
+//   -> { url }
 
 import { withSentry } from "../_shared/sentry.ts";
 import {
@@ -21,13 +25,11 @@ Deno.serve(withSentry("native-build-upload", async (req) => {
   const url = new URL(req.url);
   const buildId = url.searchParams.get("build_id");
   const kind = (url.searchParams.get("kind") || "apk").toLowerCase();
+  const action = (url.searchParams.get("action") || "upload").toLowerCase();
   if (!buildId) return jsonResponse({ error: "build_id required" }, 400);
   if (kind !== "apk" && kind !== "aab") {
     return jsonResponse({ error: "kind must be apk or aab" }, 400);
   }
-
-  const bytes = new Uint8Array(await req.arrayBuffer());
-  if (bytes.byteLength === 0) return jsonResponse({ error: "empty body" }, 400);
 
   const admin = adminClient();
 
@@ -39,6 +41,23 @@ Deno.serve(withSentry("native-build-upload", async (req) => {
   if (!build) return jsonResponse({ error: "Build not found" }, 404);
 
   const path = `native/${buildId}/app-${kind}.${kind}`;
+
+  if (action === "prepare") {
+    const { data, error } = await admin.storage
+      .from("apk-builds")
+      .createSignedUploadUrl(path);
+    if (error || !data?.signedUrl) {
+      return jsonResponse({
+        error: "Could not create upload URL",
+        detail: error?.message,
+      }, 500);
+    }
+    return jsonResponse({ uploadUrl: data.signedUrl, path, token: data.token });
+  }
+
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (bytes.byteLength === 0) return jsonResponse({ error: "empty body" }, 400);
+
   const contentType = kind === "aab"
     ? "application/octet-stream"
     : "application/vnd.android.package-archive";

@@ -15,6 +15,7 @@ export type NativeBuildEvent = {
   error?: { stage?: string; message?: string; raw?: string };
   apk_url?: string;
   aab_url?: string;
+  apk_path?: string;
   apk_size_bytes?: number;
 };
 

@@ -160,11 +160,11 @@ jobs:
       - name: Upload APK
         id: upload
         run: |
-          APK_PATH="native/flutter_base/build/app/outputs/flutter-apk/app-debug.apk"
-          APK_URL=$(node native/scripts/upload_apk.mjs "$CALLBACK_URL" "$BUILD_ID" \
-            "$BUILD_SECRET" "$APK_PATH")
-          echo "apk_url=$APK_URL" >> "$GITHUB_OUTPUT"
-          echo "apk_size=$(stat -c%s "$APK_PATH")" >> "$GITHUB_OUTPUT"
+          APK_FILE="native/flutter_base/build/app/outputs/flutter-apk/app-debug.apk"
+          APK_STORAGE_PATH=$(node native/scripts/upload_apk.mjs "$CALLBACK_URL" \
+            "$BUILD_ID" "$BUILD_SECRET" "$APK_FILE")
+          echo "apk_path=$APK_STORAGE_PATH" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$(stat -c%s "$APK_FILE")" >> "$GITHUB_OUTPUT"
           node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
             "$BUILD_SECRET" step_done upload "APK uploaded"
 
@@ -178,7 +178,7 @@ jobs:
       - name: Report build done
         if: success()
         env:
-          APK_URL: ${{ steps.upload.outputs.apk_url }}
+          APK_PATH: ${{ steps.upload.outputs.apk_path }}
           APK_SIZE: ${{ steps.upload.outputs.apk_size }}
         run: |
           node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \

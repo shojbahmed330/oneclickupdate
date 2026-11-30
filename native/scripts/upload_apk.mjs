@@ -1,4 +1,5 @@
-// Uploads a built APK to the native-build-upload function and prints its URL.
+// Prepares a signed upload URL, PUTs the APK straight to Supabase Storage and
+// prints the storage path. The webhook turns the path into a download URL.
 //
 // Usage: node native/scripts/upload_apk.mjs <callbackUrl> <buildId> <secret> <apkPath>
 
@@ -18,32 +19,39 @@ if (!callbackUrl || !buildId || !secret || !apkPath) {
 }
 
 const origin = new URL(callbackUrl).origin;
-const uploadUrl =
+const prepareUrl =
   `${origin}/functions/v1/native-build-upload` +
-  `?build_id=${encodeURIComponent(buildId)}&kind=apk`;
+  `?build_id=${encodeURIComponent(buildId)}&kind=apk&action=prepare`;
+
+const prepare = await fetch(prepareUrl, {
+  method: "POST",
+  headers: { "x-build-secret": secret },
+});
+const prepareText = await prepare.text();
+if (!prepare.ok) {
+  fail(`prepare failed (HTTP ${prepare.status}): ${prepareText}`);
+}
+
+let uploadUrl = "";
+let path = "";
+try {
+  const data = JSON.parse(prepareText);
+  uploadUrl = data.uploadUrl || "";
+  path = data.path || "";
+} catch {
+  fail(`prepare response was not JSON: ${prepareText.slice(0, 300)}`);
+}
+if (!uploadUrl || !path) fail("prepare response did not include uploadUrl/path");
 
 const apk = await readFile(apkPath);
-
-// Raw binary body, matching the native-build-upload contract
-// (POST ?build_id=...&kind=apk, x-build-secret).
-const response = await fetch(uploadUrl, {
-  method: "POST",
+const put = await fetch(uploadUrl, {
+  method: "PUT",
   headers: {
     "content-type": "application/vnd.android.package-archive",
-    "x-build-secret": secret,
   },
   body: apk,
 });
+const putText = await put.text();
+if (!put.ok) fail(`storage upload failed (HTTP ${put.status}): ${putText}`);
 
-const text = await response.text();
-if (!response.ok) fail(`upload failed (HTTP ${response.status}): ${text}`);
-
-let url = "";
-try {
-  url = JSON.parse(text).url || "";
-} catch {
-  fail(`upload response was not JSON: ${text.slice(0, 500)}`);
-}
-if (!url) fail("upload response did not include a url");
-
-console.log(url);
+console.log(path);

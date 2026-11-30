@@ -96,6 +96,13 @@ Deno.serve(withSentry("native-build-webhook", async (req) => {
     if (plan.apkUrl) buildPatch.apk_url = plan.apkUrl;
     if (plan.aabUrl) buildPatch.aab_url = plan.aabUrl;
 
+    if (plan.buildStatus === "ready" && event.apk_path) {
+      const { data: signed } = await admin.storage
+        .from("apk-builds")
+        .createSignedUrl(event.apk_path, 60 * 60 * 24 * 7);
+      if (signed?.signedUrl) buildPatch.apk_url = signed.signedUrl;
+    }
+
     await admin.from("native_builds").update(buildPatch).eq("id", build.id);
   }
 

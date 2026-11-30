@@ -147,22 +147,22 @@ ALTER TABLE public.native_checkpoints ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Users view own app specs" ON public.app_specs;
 CREATE POLICY "Users view own app specs"
-  ON public.app_specs FOR SELECT
+  ON public.app_specs FOR SELECT TO authenticated
   USING (auth.uid() = user_id OR public.has_role(auth.uid(), 'admin'));
 
 DROP POLICY IF EXISTS "Users view own native runs" ON public.native_runs;
 CREATE POLICY "Users view own native runs"
-  ON public.native_runs FOR SELECT
+  ON public.native_runs FOR SELECT TO authenticated
   USING (auth.uid() = user_id OR public.has_role(auth.uid(), 'admin'));
 
 DROP POLICY IF EXISTS "Users view own native builds" ON public.native_builds;
 CREATE POLICY "Users view own native builds"
-  ON public.native_builds FOR SELECT
+  ON public.native_builds FOR SELECT TO authenticated
   USING (auth.uid() = user_id OR public.has_role(auth.uid(), 'admin'));
 
 DROP POLICY IF EXISTS "Users view own native build steps" ON public.native_build_steps;
 CREATE POLICY "Users view own native build steps"
-  ON public.native_build_steps FOR SELECT
+  ON public.native_build_steps FOR SELECT TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.native_builds b
@@ -173,7 +173,7 @@ CREATE POLICY "Users view own native build steps"
 
 DROP POLICY IF EXISTS "Users view own repair events" ON public.repair_events;
 CREATE POLICY "Users view own repair events"
-  ON public.repair_events FOR SELECT
+  ON public.repair_events FOR SELECT TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.native_runs r
@@ -184,7 +184,7 @@ CREATE POLICY "Users view own repair events"
 
 DROP POLICY IF EXISTS "Users view own native checkpoints" ON public.native_checkpoints;
 CREATE POLICY "Users view own native checkpoints"
-  ON public.native_checkpoints FOR SELECT
+  ON public.native_checkpoints FOR SELECT TO authenticated
   USING (auth.uid() = user_id OR public.has_role(auth.uid(), 'admin'));
 
 -- Realtime for the progress UI (idempotent publication adds).

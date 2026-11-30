@@ -1,0 +1,177 @@
+# OneClick Studio — Native Flutter Pipeline Report
+
+Date: 2026-11-30
+Branch: `feat/native-flutter-pipeline` (merged to `main`, commit `88c5e57`)
+Plan: `2026-11-30-native-flutter-freeform-plan-bn.md` (Tasks 1–10)
+Live app: https://oneclickupdate.vercel.app/native
+Build repo: https://github.com/shojbahmed330/-buildapk (commit `9e8b39f`)
+
+## সারসংক্ষেপ (Bangla)
+
+Ten-task native Flutter pipeline তৈরি, ডিপ্লয় এবং লাইভ UI পর্যন্ত যাচাই করা হয়েছে।
+একটি prompt → AppSpec → Flutter কোড → GitHub Actions APK → repair loop — পুরো
+চেইন কোডে প্রস্তুত। `native_runs`, `native_builds`, `native_build_steps`,
+`repair_events`, `app_specs`, `native_checkpoints` লাইভ DB-তে তৈরি; ৫টি Edge
+Function ডিপ্লয়; `/native` পেজ লাইভ।
+
+**একটাই বাকি ব্লকার:** OpenRouter অ্যাকাউন্টে ক্রেডিট কম। লাইভ রানে মডেল
+`402 — This request requires more credits... can only afford 1329` দিয়েছে।
+ক্রেডিট টপ-আপ হলে তিনটি acceptance prompt চালিয়ে APK নামানো যাবে।
+
+## What was built
+
+| Task | Deliverable | Status |
+| --- | --- | --- |
+| 1 | Native schema, shared types, vitest | Done |
+| 2 | Pinned Flutter base, APK workflow, fixture plumbing | Done |
+| 3 | Build trigger/files/webhook/upload + webhook tests | Done |
+| 4 | AppSpec compiler, language/package rules | Done |
+| 5 | Agent loop, tools, auth, checkpoints, base snapshot | Done |
+| 6 | Flutter generation prompt + habit fixture | Done |
+| 7 | Bounded repair factory and fallback policy | Done |
+| 8 | One-prompt `/native` UI with live progress | Done |
+| 9 | QA gate: files, i18n parity, secrets, local-first | Done |
+| 10 | Metrics, release gate, runbook, acceptance checks | Done (release signing deferred) |
+
+## Live infrastructure
+
+### Database (project `iezlqsacshgxlgptqwhe`)
+
+- Migration `20261130120000_native_pipeline.sql`: `app_specs`, `native_runs`,
+  `native_builds`, `native_build_steps`, `repair_events`, `native_checkpoints`,
+  enums, indexes, RLS (owner/admin read, service-role writes), realtime.
+- Migration `20261130130000_native_metrics.sql`: `time_to_apk_seconds`,
+  `tokens`, `cost_estimate`, `apk_size_bytes`.
+- RLS read policies are scoped `TO authenticated` (anon gets `[]`, not a 42501).
+- Both migrations verified live via REST and the SQL editor.
+
+### Edge Functions (deployed, ACTIVE)
+
+- `native-build-files` — file snapshot + identity, `x-build-secret`.
+- `native-build-upload` — APK to `apk-builds`, 7-day signed URL.
+- `native-build-webhook` — steps/status, metrics, repair kick-off.
+- `trigger-native-build` — user/internal auth, `native_builds` row, workflow dispatch.
+- `native-agent` — spec compile + SSE agent loop, user or internal auth.
+
+Secrets set (names only): `NATIVE_AGENT_MODEL=deepseek/deepseek-v4.1-flash-1017`,
+`NATIVE_AGENT_FALLBACK_MODEL=deepseek/deepseek-v4.1-flash`,
+`NATIVE_INTERNAL_SECRET` (generated). Existing `OPENROUTER_API_KEY`,
+`GITHUB_BUILD_*`, `GITHUB_WEBHOOK_SECRET` were reused.
+
+### GitHub build repo
+
+`shojbahmed330/-buildapk` main now contains:
+
+- `.github/workflows/build-flutter-apk.yml`
+- `.flutter-version`
+- `native/flutter_base/` (Flutter base)
+- `native/scripts/` (apply files, patch Android, upload, notify)
+
+The workflow is dispatched with `build_id`, `files_url`, `callback_url`,
+`webhook_secret`, identity, and `build_target` (debug only in v1).
+
+### Frontend
+
+- `/native` page: prompt, examples, live spec, agent activity, build steps,
+  repair indicator, APK download.
+- Dashboard header: “Native APK” link.
+- Vercel production deployment from `88c5e57` is live. The old PWA service
+  worker had to be unregistered once to see the new route.
+
+## Verification evidence
+
+| Check | Result |
+| --- | --- |
+| Deno tests (webhook 6, spec 11, tools 10, repair 8, QA 6) | **41/41 passed** |
+| Vitest suite | **6/6 passed** |
+| Flutter base `flutter analyze` | No issues |
+| Flutter base `flutter test` | **2/2 passed** |
+| Habit fixture `flutter analyze` | No issues |
+| Habit fixture `flutter test` | **5/5 passed** |
+| Habit fixture `flutter build web --release` | Built successfully |
+| Base `flutter build apk --debug` | Built (first Gradle run 22 min) |
+| Fixture `flutter build apk --debug` | Built in 382 s |
+| `npm run build` | Success (PWA + chunks) |
+| ESLint (new native files) | Clean; 4 pre-existing `any` errors in Dashboard remain |
+| Workflow YAML | Parses; `deno check` clean on all new functions |
+| Acceptance structure script | Passed |
+| Live endpoint probes | files 403 without secret; trigger/agent 401/4xx without auth |
+
+Not proven here: real phone install/launch/offline behavior. That needs an
+Android 13+ device or emulator (tests run on desktop).
+
+## Live end-to-end attempts (important)
+
+Three real generations were run from the live `/native` page:
+
+1. **Read loop** — the model re-read the shell files for 28 steps. Fixed by
+   including the shell file contents in the system prompt and adding a read
+   budget + write nudge.
+2. **Plan-only reply** — the model answered with text instead of tool calls.
+   Fixed with a text-only nudge loop (up to two nudges, then fail).
+3. **OpenRouter 402** — the current key can afford ~1329 tokens per request,
+   but the agent asks for 8000. The UI shows the exact error.
+
+**Remaining blocker:** top up the OpenRouter balance (or provide a funded key).
+No code change is needed for this; once credits exist, the same `/native` page
+should complete the loop.
+
+## Rulings / deviations
+
+- **No Daytona/Flutter toolchain inside the agent.** Validation is the bounded
+  cloud build (`flutter analyze`, `flutter test`, codegen, APK). The
+  `flutter_analyze` tool returns “deferred”; this saves sandbox cost and keeps
+  one source of truth. Cost if wrong: slower feedback than a local toolchain.
+- **No new dependencies in v1.** `update_pubspec` is disabled; the base pins
+  Drift, go_router, Riverpod, flutter_localizations. Cost: some app ideas need
+  a follow-up dependency pass.
+- **Release signing is gated.** `buildTarget != apk-debug` returns
+  `release_signing_not_enabled`; the workflow has the same guard. v1 ships
+  debug APKs. Play checklist is in `docs/native-runbook.md`.
+- **`.flutter-version` is small YAML** because `subosito/flutter-action` reads
+  `.environment.flutter` via `yq`; plain text would install latest stable.
+- **Anon RLS** was scoped to `authenticated` so anon reads return `[]` instead
+  of erroring on `has_role`.
+- **Service worker**: the existing PWA can serve a stale bundle; clear it once
+  after deploy.
+
+## Commits
+
+| Commit | Message |
+| --- | --- |
+| `2e031e7` | feat(native): add native pipeline schema and types |
+| `a19f344` | fix(native): scope native RLS read policies to authenticated |
+| `3615b56` | feat(native): add pinned Flutter base and APK workflow |
+| `f3d9398` | feat(native): add build trigger, webhook, files, upload and repair loop |
+| `508fe4d` | feat(native): add app spec compiler and language/package rules |
+| `bafab81` | feat(native): add native agent loop, tools, prompts and QA gate |
+| `fc56e34` | feat(native): add one-prompt native builder UI |
+| `ba6965c` | feat(native): add release gate, metrics and acceptance runbook |
+| `d460a1e` | feat(native): add Flutter habit fixture and harden the pinned base |
+| `88c5e57` | fix(native): keep the agent writing with shell context and nudges |
+
+Build repo: `9e8b39f` feat: add Flutter native build workflow and pinned base.
+
+## Next steps for the owner
+
+1. **Top up OpenRouter credits** (or swap `OPENROUTER_API_KEY` to a funded key),
+   then redeploy `native-agent` only if the key changes.
+2. Run the three acceptance prompts from `scripts/native/acceptance.mjs`:
+   English habit tracker, Bangla habit tracker, expense tracker.
+3. Install the APK on Android 13+, verify launch, offline main flow, rotation,
+   and local data persistence.
+4. Decide when to enable release signing/AAB and complete the Play checklist.
+5. Optionally rotate `NATIVE_INTERNAL_SECRET` and remove the test projects/runs
+   created by the three failed live attempts.
+
+## Files of interest
+
+- `supabase/migrations/20261130120000_native_pipeline.sql`
+- `supabase/migrations/20261130130000_native_metrics.sql`
+- `supabase/functions/native-agent/` (spec, loop, tools, QA, repair, prompts)
+- `supabase/functions/native-build-*`, `trigger-native-build/`
+- `native/flutter_base/`, `native/scripts/`
+- `scripts/native/fixtures/habit/`, `scripts/native/acceptance.mjs`
+- `docs/native-runbook.md`
+- `src/pages/NativeBuilder.tsx`, `src/lib/native/`
+- `.github/workflows/build-flutter-apk.yml`

@@ -274,6 +274,25 @@ and the repair loop moved to the worker.
 - `native-generate.yml` takes an `attempt` input so a repair rebuild keeps the
   right attempt number.
 
+**Final worker-generated Drift app (2026-12-01):**
+
+- Prompt: the habit-tracker example. 5 screens (`today`, `habit-detail`,
+  `new-habit`, `overview`, `settings`), Drift tables `AppSettings`, `Habits`,
+  `HabitEntries`; screens query/insert through `localDb` (no `valueOrNull`).
+- The first build failed `flutter analyze` on three files; the worker repaired
+  each from its real error line (retry + current file content), analyze passed,
+  and the next build was green.
+- The base smoke test now boots the shell with a stub router override, because
+  Drift keeps timers pending and `pumpAndSettle` times out in widget tests.
+- APK: `C:\Users\rajsh\Downloads\Streakly-1.0.0-drift.apk`, 21,106,030 bytes
+  (20.1 MB), SHA256
+  `996A3078B7611E31AD7A2BDD90F576C589F51AC7267A282E72F1F2ECE15DA652`.
+- Run `285071eb-5b8c-4319-84e8-b2e8fb91972e`, build
+  `e7cef935-0685-4c99-95bd-f6bbc4575d56`, 100,393 tokens, ~$0.0303, 360 s
+  final build, 5 build attempts.
+- The APK is release-mode but signed with the base debug key (arm64 only,
+  installable, not Play-ready); release signing is still gated.
+
 ## Next steps for the owner
 
 1. **Top up OpenRouter credits** (or swap `OPENROUTER_API_KEY` to a funded key),

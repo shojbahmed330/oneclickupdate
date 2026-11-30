@@ -65,7 +65,7 @@ const NativeBuilder = () => {
   }, [loading, user, navigate]);
 
   useEffect(() => {
-    if (phase !== "building" || !runId) return;
+    if ((phase !== "building" && phase !== "generating") || !runId) return;
     let cancelled = false;
     let timer: number | undefined;
 
@@ -85,6 +85,12 @@ const NativeBuilder = () => {
           setError(state.run.error?.[0]?.message ?? "The build failed.");
           setPhase("failed");
           return;
+        }
+        if (
+          state.run?.status === "building" ||
+          state.run?.status === "repairing"
+        ) {
+          setPhase((current) => (current === "generating" ? "building" : current));
         }
       } catch {
         // Transient polling errors are retried on the next tick.
@@ -138,19 +144,23 @@ const NativeBuilder = () => {
         }
       };
 
-      const { runId: startedRunId } = await startNativeRun({
-        projectId: project.id,
-        prompt: clean,
-        signal: controller.signal,
-        onEvent: handleEvent,
-      });
+      const { runId: startedRunId, spec: startedSpec, background } =
+        await startNativeRun({
+          projectId: project.id,
+          prompt: clean,
+          signal: controller.signal,
+          onEvent: handleEvent,
+        });
 
       if (failed) return;
       if (!startedRunId) throw new Error("The agent did not return a run id.");
 
+      if (startedSpec) setSpec(startedSpec as SpecSummary);
       setRunId(startedRunId);
-      setPhase("building");
-      await triggerNativeBuild(project.id, startedRunId);
+      setPhase(background ? "generating" : "building");
+      if (!background) {
+        await triggerNativeBuild(project.id, startedRunId);
+      }
     } catch (caught) {
       if ((caught as Error).name === "AbortError") return;
       setError(caught instanceof Error ? caught.message : String(caught));

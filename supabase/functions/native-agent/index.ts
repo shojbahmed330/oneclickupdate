@@ -93,6 +93,84 @@ Deno.serve(withSentry("native-agent", async (req) => {
     });
   }
 
+  if (mode === "generate") {
+    try {
+      const spec = body.spec ?? await compileSpec(prompt, { language: body.language });
+      const specId = await saveAppSpec(
+        admin,
+        projectId,
+        userId,
+        spec,
+        String(spec.language ?? "en"),
+      );
+      await updateRun(admin, runId, {
+        spec_id: specId,
+        status: "generating",
+        stage: "generate",
+      });
+
+      // Generation can outlive the 150s request limit, so it runs in the
+      // background and triggers the build itself when finished.
+      const task = (async () => {
+        try {
+          for await (
+            const _event of runNativeAgent({
+              admin,
+              projectId,
+              userId,
+              runId,
+              attempt: 1,
+              mode,
+              prompt,
+              spec,
+              errors: body.errors,
+            })
+          ) {
+            // Progress is persisted by the agent; no stream to drain.
+          }
+
+          const internalSecret = Deno.env.get("NATIVE_INTERNAL_SECRET");
+          if (!internalSecret) throw new Error("NATIVE_INTERNAL_SECRET is not configured");
+          const response = await fetch(
+            `${supabaseUrl}/functions/v1/trigger-native-build`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-native-internal-secret": internalSecret,
+              },
+              body: JSON.stringify({ projectId, userId, runId, attempt: 1 }),
+            },
+          );
+          if (!response.ok) {
+            throw new Error(
+              `build dispatch failed: ${(await response.text()).slice(0, 300)}`,
+            );
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          console.error("native background generation failed", message);
+          await failRun(admin, runId, message).catch(() => {});
+        }
+      })();
+
+      const runtime = (globalThis as any).EdgeRuntime;
+      if (runtime?.waitUntil) runtime.waitUntil(task);
+      else task.catch(() => {});
+
+      return jsonResponse({
+        runId,
+        spec,
+        status: "generating",
+        background: true,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      await failRun(admin, runId, message).catch(() => {});
+      return jsonResponse({ error: message }, 500);
+    }
+  }
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -127,7 +205,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         await updateRun(admin, runId, {
           spec_id: specId,
           status: "generating",
-          stage: mode === "generate" ? "generate" : "repair",
+          stage: "repair",
         });
 
         for await (

@@ -36,7 +36,9 @@ const JSON_RULE = `
 Return ONLY one JSON object:
 {"summary":"one line","files":{"relative/path":"complete file content"}}
 No markdown, no prose. Include every file the app needs: the router, i18n,
-local_db when tables changed, and every feature screen.`;
+local_db when tables changed, and every feature screen.
+Create or change at least one file under lib/features/. Returning the base
+shell unchanged is a failure.`;
 
 async function callDirect(
   model: string,
@@ -140,10 +142,26 @@ export async function* tryDirectGeneration(
 
       const payload = parseFilePayload(response.content);
       const pending: Array<[string, string]> = [];
+      let changed = 0;
+      let changedFeature = false;
+
       for (const [path, body] of payload.files) {
         assertWritablePath(path);
+        const previous = input.workspace.get(path);
+        if (previous !== body) {
+          changed += 1;
+          if (path.startsWith("lib/features/")) changedFeature = true;
+        }
         pending.push([path, body]);
       }
+
+      if (changed < 2) {
+        throw new Error("returned the shell unchanged; implement the spec screens");
+      }
+      if (!changedFeature) {
+        throw new Error("no feature screen was created or changed");
+      }
+
       for (const [path, body] of pending) input.workspace.set(path, body);
 
       yield {

@@ -48,7 +48,7 @@ export async function startNativeRun(args: {
   prompt: string;
   signal?: AbortSignal;
   onEvent: (event: NativeEvent) => void;
-}): Promise<{ runId: string | null }> {
+}): Promise<{ runId: string | null; spec?: unknown; background: boolean }> {
   const response = await fetch(`${SUPABASE_URL}/functions/v1/native-agent`, {
     method: "POST",
     headers: await authHeaders(),
@@ -59,6 +59,16 @@ export async function startNativeRun(args: {
   if (!response.ok || !response.body) {
     const text = await response.text().catch(() => "");
     throw new Error(text.slice(0, 400) || `Agent failed (${response.status})`);
+  }
+
+  const contentType = response.headers.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    const data = await response.json();
+    return {
+      runId: typeof data.runId === "string" ? data.runId : null,
+      spec: data.spec,
+      background: true,
+    };
   }
 
   const reader = response.body.getReader();
@@ -90,7 +100,7 @@ export async function startNativeRun(args: {
     }
   }
 
-  return { runId };
+  return { runId, background: false };
 }
 
 export async function triggerNativeBuild(

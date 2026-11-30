@@ -36,12 +36,15 @@ Hard rules:
 const GENERATION_RULES = `Build the app described by the spec. The shell files above are
 current in the workspace: do NOT call read_file on router.dart, i18n.dart,
 local_db.dart, home_screen.dart or app.dart. Read at most two other files.
-1. Add Drift tables for the spec data models (local storage).
-2. Write one feature folder per screen under lib/features/<feature>/.
-3. Update lib/app/router.dart with the routes (rewrite the whole file).
-4. Add every label to lib/core/i18n.dart (_en and _bn; rewrite the whole file).
+1. Create one file per spec screen: the first screen in home_screen.dart,
+   the rest under lib/features/<screen-key-with-underscores>/.
+2. Add Drift tables for the spec data models (local storage).
+3. Rewrite lib/app/router.dart with every route.
+4. Rewrite lib/core/i18n.dart with every label (_en and _bn).
 5. Wire real state with Riverpod; seed demo data only when it helps.
-6. Call done_native with a one-line summary when the app is complete.`;
+6. Call done_native with a one-line summary when the app is complete.
+Your result must create or change at least one file under lib/features/;
+returning the base shell unchanged is a failure.`;
 
 const REPAIR_RULES = `Repair a failed cloud build with the smallest correct change.
 1. Read the error stages and the files they mention.

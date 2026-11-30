@@ -76,3 +76,13 @@ Deno.test("generated .g.dart files in the workspace are errors", () => {
   assertEquals(result.ok, false);
   assertEquals(codes(result).includes("generated_file"), true);
 });
+
+Deno.test("the untouched base placeholder app is rejected", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "/// Placeholder route.\nclass HomeScreen {}\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("placeholder_app"), true);
+});

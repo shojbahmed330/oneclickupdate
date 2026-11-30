@@ -65,6 +65,19 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
     });
   }
 
+  const home = files.get("lib/features/home/home_screen.dart") ?? "";
+  const onlyBaseHome =
+    featureFiles.length === 1 &&
+    featureFiles[0] === "lib/features/home/home_screen.dart";
+  if (onlyBaseHome && /Placeholder route|Your app starts here/.test(home)) {
+    issues.push({
+      severity: "error",
+      code: "placeholder_app",
+      message: "The app is still the base placeholder; implement the spec screens",
+      file: "lib/features/home/home_screen.dart",
+    });
+  }
+
   for (const [path, content] of files) {
     if (path.endsWith(".g.dart")) {
       issues.push({

@@ -26,6 +26,7 @@ if (event === "build_failed") {
 }
 if (process.env.APK_URL) body.apk_url = process.env.APK_URL;
 if (process.env.AAB_URL) body.aab_url = process.env.AAB_URL;
+if (process.env.APK_SIZE) body.apk_size_bytes = Number(process.env.APK_SIZE);
 
 const payload = JSON.stringify(body);
 let lastError = "";

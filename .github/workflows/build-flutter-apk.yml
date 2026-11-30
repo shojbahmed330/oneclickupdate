@@ -36,6 +36,10 @@ on:
         description: versionCode (positive integer)
         required: false
         default: "1"
+      build_target:
+        description: apk-debug (native v1). Release targets are not enabled yet.
+        required: false
+        default: apk-debug
 
 permissions:
   contents: read
@@ -104,6 +108,13 @@ jobs:
           node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
             "$BUILD_SECRET" step_done identity "Android identity applied"
 
+      - name: Check build target
+        run: |
+          if [ "${{ inputs.build_target }}" != "apk-debug" ]; then
+            echo "::error ::Release signing is not enabled in native v1. Use apk-debug."
+            exit 1
+          fi
+
       - name: Flutter pub get
         id: pub_get
         working-directory: native/flutter_base
@@ -152,10 +163,11 @@ jobs:
       - name: Upload APK
         id: upload
         run: |
+          APK_PATH="native/flutter_base/build/app/outputs/flutter-apk/app-debug.apk"
           APK_URL=$(node native/scripts/upload_apk.mjs "$CALLBACK_URL" "$BUILD_ID" \
-            "$BUILD_SECRET" \
-            "native/flutter_base/build/app/outputs/flutter-apk/app-debug.apk")
+            "$BUILD_SECRET" "$APK_PATH")
           echo "apk_url=$APK_URL" >> "$GITHUB_OUTPUT"
+          echo "apk_size=$(stat -c%s "$APK_PATH")" >> "$GITHUB_OUTPUT"
           node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
             "$BUILD_SECRET" step_done upload "APK uploaded"
 
@@ -170,6 +182,7 @@ jobs:
         if: success()
         env:
           APK_URL: ${{ steps.upload.outputs.apk_url }}
+          APK_SIZE: ${{ steps.upload.outputs.apk_size }}
         run: |
           node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
             "$BUILD_SECRET" build_done "" "APK ready"

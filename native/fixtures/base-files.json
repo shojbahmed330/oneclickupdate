@@ -1,0 +1,6 @@
+{
+  "files": {
+    "lib/features/fixture/fixture_screen.dart": "import 'package:flutter/material.dart';\n\n/// Temporary screen used to verify the file-snapshot pipeline.\nclass FixtureScreen extends StatelessWidget {\n  const FixtureScreen({super.key});\n\n  @override\n  Widget build(BuildContext context) {\n    return const Scaffold(\n      body: Center(child: Text('Fixture screen')),\n    );\n  }\n}\n",
+    "test/fixture_test.dart": "import 'package:flutter/material.dart';\nimport 'package:flutter_test/flutter_test.dart';\nimport 'package:oneclick_app/features/fixture/fixture_screen.dart';\n\nvoid main() {\n  testWidgets('fixture screen renders', (tester) async {\n    await tester.pumpWidget(const MaterialApp(home: FixtureScreen()));\n\n    expect(find.text('Fixture screen'), findsOneWidget);\n  });\n}\n"
+  }
+}

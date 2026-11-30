@@ -1,0 +1,199 @@
+name: Build Flutter APK
+
+# Native Flutter pipeline (debug APK for v1). Dispatched by
+# trigger-native-build with a signed files_url from native-build-files.
+# Inputs: build_id, files_url, callback_url (native-build-webhook),
+# webhook_secret, app_name, package_id, version_name, version_code.
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_id:
+        description: native_builds.id
+        required: true
+      files_url:
+        description: native-build-files URL returning the file snapshot JSON
+        required: true
+      callback_url:
+        description: native-build-webhook URL
+        required: true
+      webhook_secret:
+        description: Shared x-build-secret for file, upload and webhook calls
+        required: true
+      app_name:
+        description: App display name
+        required: false
+        default: OneClick App
+      package_id:
+        description: Android application id
+        required: false
+        default: com.oneclickstudio.oneclick_app
+      version_name:
+        description: versionName (x.y.z)
+        required: false
+        default: 1.0.0
+      version_code:
+        description: versionCode (positive integer)
+        required: false
+        default: "1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-apk-${{ inputs.build_id }}
+  cancel-in-progress: false
+
+env:
+  CALLBACK_URL: ${{ inputs.callback_url }}
+  BUILD_ID: ${{ inputs.build_id }}
+  BUILD_SECRET: ${{ inputs.webhook_secret }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: .flutter-version
+          channel: stable
+          cache: true
+
+      - name: Report checkout
+        run: |
+          node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
+            "$BUILD_SECRET" step_done checkout "Flutter SDK ready"
+
+      - name: Fetch generated files
+        run: |
+          curl -fsS "${{ inputs.files_url }}" \
+            -H "x-build-secret: $BUILD_SECRET" -o "$RUNNER_TEMP/files.json"
+          node native/scripts/apply_files.mjs \
+            "$RUNNER_TEMP/files.json" native/flutter_base
+          node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
+            "$BUILD_SECRET" step_done files "Generated files applied"
+
+      - name: Apply app identity
+        run: |
+          node native/scripts/patch_android.mjs native/flutter_base \
+            "${{ inputs.app_name }}" "${{ inputs.package_id }}" \
+            "${{ inputs.version_name }}" "${{ inputs.version_code }}"
+          node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
+            "$BUILD_SECRET" step_done identity "Android identity applied"
+
+      - name: Flutter pub get
+        id: pub_get
+        working-directory: native/flutter_base
+        run: |
+          set -o pipefail
+          flutter pub get | tee "$RUNNER_TEMP/pub_get.log"
+          node ../scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
+            step_done pub_get "Dependencies resolved"
+
+      - name: Generate Drift code
+        id: codegen
+        working-directory: native/flutter_base
+        run: |
+          set -o pipefail
+          dart run build_runner build | tee "$RUNNER_TEMP/codegen.log"
+          node ../scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
+            step_done codegen "Database code generated"
+
+      - name: Flutter analyze
+        id: analyze
+        working-directory: native/flutter_base
+        run: |
+          set -o pipefail
+          flutter analyze --machine | tee "$RUNNER_TEMP/analyze.log"
+          node ../scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
+            step_done analyze "Static analysis clean"
+
+      - name: Flutter test
+        id: test
+        working-directory: native/flutter_base
+        run: |
+          set -o pipefail
+          flutter test --machine | tee "$RUNNER_TEMP/test.log"
+          node ../scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
+            step_done test "Widget tests passed"
+
+      - name: Build debug APK
+        id: build
+        working-directory: native/flutter_base
+        run: |
+          set -o pipefail
+          flutter build apk --debug | tee "$RUNNER_TEMP/build.log"
+          node ../scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
+            step_done build "Debug APK built"
+
+      - name: Upload APK
+        id: upload
+        run: |
+          APK_URL=$(node native/scripts/upload_apk.mjs "$CALLBACK_URL" "$BUILD_ID" \
+            "$BUILD_SECRET" \
+            "native/flutter_base/build/app/outputs/flutter-apk/app-debug.apk")
+          echo "apk_url=$APK_URL" >> "$GITHUB_OUTPUT"
+          node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
+            "$BUILD_SECRET" step_done upload "APK uploaded"
+
+      - name: Backup APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-apk-${{ inputs.build_id }}
+          path: native/flutter_base/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 7
+
+      - name: Report build done
+        if: success()
+        env:
+          APK_URL: ${{ steps.upload.outputs.apk_url }}
+        run: |
+          node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" \
+            "$BUILD_SECRET" build_done "" "APK ready"
+
+      - name: Report build failed
+        if: failure()
+        run: |
+          OUTCOMES="pub_get=${{ steps.pub_get.outcome }} codegen=${{ steps.codegen.outcome }} analyze=${{ steps.analyze.outcome }} test=${{ steps.test.outcome }} build=${{ steps.build.outcome }} upload=${{ steps.upload.outcome }}"
+          TAIL=""
+          for LOG in pub_get codegen analyze test build; do
+            if [ -f "$RUNNER_TEMP/$LOG.log" ]; then
+              TAIL="$TAIL
+--- $LOG ---
+$(tail -n 40 "$RUNNER_TEMP/$LOG.log")"
+            fi
+          done
+          STAGE="build"
+          case "$OUTCOMES" in
+            *"analyze=failure"*) STAGE="analyze" ;;
+            *"test=failure"*) STAGE="test" ;;
+            *"build=failure"*) STAGE="build" ;;
+            *"upload=failure"*) STAGE="upload" ;;
+            *"codegen=failure"*) STAGE="codegen" ;;
+            *"pub_get=failure"*) STAGE="pub_get" ;;
+          esac
+          node native/scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
+            build_failed "$STAGE" "$OUTCOMES" "$TAIL"

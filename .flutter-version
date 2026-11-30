@@ -1,0 +1,4 @@
+# Pinned Flutter SDK. subosito/flutter-action reads `.environment.flutter`
+# from this file via `yq`, so keep this small YAML shape.
+environment:
+  flutter: 3.47.7

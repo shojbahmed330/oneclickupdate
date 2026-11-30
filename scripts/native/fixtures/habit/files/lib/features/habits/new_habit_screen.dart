@@ -3,8 +3,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/i18n.dart';
 import '../../core/widgets/app_scaffold.dart';
+import 'habit_repository.dart';
 
-/// Create screen: name the habit and return to Today.
+/// Create screen: persists the habit, then returns to Today.
 class NewHabitScreen extends StatefulWidget {
   const NewHabitScreen({super.key});
 
@@ -14,11 +15,25 @@ class NewHabitScreen extends StatefulWidget {
 
 class _NewHabitScreenState extends State<NewHabitScreen> {
   final TextEditingController _controller = TextEditingController();
+  bool _saving = false;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _save() async {
+    final title = _controller.text.trim();
+    if (title.isEmpty || _saving) return;
+    setState(() => _saving = true);
+    try {
+      await addHabit(title);
+      if (!mounted) return;
+      context.pop();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -32,7 +47,9 @@ class _NewHabitScreenState extends State<NewHabitScreen> {
         children: [
           TextField(
             controller: _controller,
+            autofocus: true,
             textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _save(),
             decoration: InputDecoration(
               labelText: l10n.t('habit.name'),
               border: const OutlineInputBorder(),
@@ -40,14 +57,8 @@ class _NewHabitScreenState extends State<NewHabitScreen> {
           ),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: () {
-              if (_controller.text.trim().isEmpty) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.t('habit.saved'))),
-              );
-              context.pop();
-            },
-            child: Text(l10n.t('habit.save')),
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? '…' : l10n.t('habit.save')),
           ),
         ],
       ),

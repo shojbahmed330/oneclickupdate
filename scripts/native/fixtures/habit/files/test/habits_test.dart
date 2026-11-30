@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oneclick_app/app/app.dart';
 
 void main() {
-  testWidgets('Today lists demo habits', (tester) async {
+  testWidgets('Today lists habits', (tester) async {
     await tester.pumpWidget(const OneClickApp());
     await tester.pumpAndSettle();
 

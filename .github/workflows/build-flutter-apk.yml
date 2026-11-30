@@ -76,9 +76,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -191,14 +188,7 @@ jobs:
         if: failure()
         run: |
           OUTCOMES="pub_get=${{ steps.pub_get.outcome }} codegen=${{ steps.codegen.outcome }} analyze=${{ steps.analyze.outcome }} test=${{ steps.test.outcome }} build=${{ steps.build.outcome }} upload=${{ steps.upload.outcome }}"
-          TAIL=""
-          for LOG in pub_get codegen analyze test build; do
-            if [ -f "$RUNNER_TEMP/$LOG.log" ]; then
-              TAIL="$TAIL
---- $LOG ---
-$(tail -n 40 "$RUNNER_TEMP/$LOG.log")"
-            fi
-          done
+          TAIL=$(tail -n 30 "$RUNNER_TEMP"/pub_get.log "$RUNNER_TEMP"/codegen.log "$RUNNER_TEMP"/analyze.log "$RUNNER_TEMP"/test.log "$RUNNER_TEMP"/build.log 2>/dev/null || true)
           STAGE="build"
           case "$OUTCOMES" in
             *"analyze=failure"*) STAGE="analyze" ;;

@@ -16,17 +16,19 @@ class OneClickApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
-      child: MaterialApp.router(
-        onGenerateTitle: (context) =>
-            AppLocalizations.of(context).t('app.title'),
-        debugShowCheckedModeBanner: false,
-        theme: buildLightTheme(),
-        darkTheme: buildDarkTheme(),
-        themeMode: ThemeMode.system,
-        routerConfig: appRouter,
-        locale: locale,
-        supportedLocales: AppLocalizations.supportedLocales,
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
+      child: Consumer(
+        builder: (context, ref, child) => MaterialApp.router(
+          onGenerateTitle: (context) =>
+              AppLocalizations.of(context).t('app.title'),
+          debugShowCheckedModeBanner: false,
+          theme: buildLightTheme(),
+          darkTheme: buildDarkTheme(),
+          themeMode: ThemeMode.system,
+          routerConfig: ref.watch(appRouterProvider),
+          locale: locale,
+          supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+        ),
       ),
     );
   }

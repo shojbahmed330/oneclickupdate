@@ -7,12 +7,12 @@ import 'is_test.dart';
 /// Installs global handlers so an unexpected error renders a readable screen
 /// instead of the framework's default grey box.
 void installErrorHandlers() {
-  FlutterError.onError = (details) {
-    FlutterError.presentError(details);
-    debugPrint('FlutterError: ${details.exceptionAsString()}');
-  };
-
   if (!isFlutterTest) {
+    FlutterError.onError = (details) {
+      FlutterError.presentError(details);
+      debugPrint('FlutterError: ${details.exceptionAsString()}');
+    };
+
     ErrorWidget.builder = (details) => AppErrorView(
           message: details.exceptionAsString(),
         );

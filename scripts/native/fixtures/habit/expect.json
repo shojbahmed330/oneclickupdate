@@ -1,0 +1,12 @@
+{
+  "files": [
+    "lib/app/router.dart",
+    "lib/core/i18n.dart",
+    "lib/core/storage/local_db.dart",
+    "lib/features/habits/habit.dart",
+    "lib/features/habits/habits_screen.dart",
+    "lib/features/habits/habit_detail_screen.dart",
+    "lib/features/habits/new_habit_screen.dart",
+    "test/habits_test.dart"
+  ]
+}

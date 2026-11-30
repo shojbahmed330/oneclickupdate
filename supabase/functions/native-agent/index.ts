@@ -1,31 +1,53 @@
-// Native agent HTTP entry: auth, spec compile, SSE progress stream.
-// POST { projectId, prompt, mode?, spec?, errors?, runId?, userId? }
-// Auth: user Bearer token, or x-native-internal-secret for the repair factory.
+// Native agent HTTP entry.
+//   generate: compile the spec, then dispatch the GitHub generation worker
+//   step:     one short model step, called by that worker
+//   fail:     worker reports a failed run
+//   repair:   SSE agent used by the repair factory
+// Auth: user Bearer token, or x-native-internal-secret for worker/repair calls.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import {
+  jsonResponse,
+  NATIVE_CORS,
+  normalizeBuildRepo,
+} from "../_shared/nativeBuild.ts";
 import { withSentry } from "../_shared/sentry.ts";
-import { jsonResponse, NATIVE_CORS } from "../_shared/nativeBuild.ts";
 import { compileSpec } from "./spec.ts";
 import { readModelConfig } from "./models.ts";
 import {
   addChatMessage,
   createNativeRun,
   failRun,
+  loadProjectFiles,
   saveAppSpec,
+  saveProjectFiles,
+  seedBaseFiles,
   updateRun,
 } from "./persist.ts";
 import { runNativeAgent } from "./runNativeAgent.ts";
+import { runDirectStep } from "./step.ts";
+
+type AgentMode = "generate" | "repair" | "step" | "fail";
 
 type AgentBody = {
   projectId?: string;
   prompt?: string;
-  mode?: "generate" | "repair";
+  mode?: AgentMode;
   spec?: any;
   errors?: unknown;
   runId?: string;
   userId?: string;
   language?: string;
+  error?: string;
 };
+
+const SHELL_PATHS = [
+  "lib/app/app.dart",
+  "lib/app/router.dart",
+  "lib/core/i18n.dart",
+  "lib/core/storage/local_db.dart",
+  "lib/features/home/home_screen.dart",
+];
 
 Deno.serve(withSentry("native-agent", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: NATIVE_CORS });
@@ -48,13 +70,15 @@ Deno.serve(withSentry("native-agent", async (req) => {
   const projectId = body.projectId;
   if (!projectId) return jsonResponse({ error: "projectId required" }, 400);
 
+  const mode: AgentMode =
+    body.mode === "repair" || body.mode === "step" || body.mode === "fail"
+      ? body.mode
+      : "generate";
   const prompt = String(body.prompt ?? "").slice(0, 4000);
-  const mode = body.mode === "repair" ? "repair" : "generate";
   if (!prompt && mode === "generate") {
     return jsonResponse({ error: "prompt required" }, 400);
   }
 
-  // Auth: internal repair calls use the shared secret plus an owning user id.
   const internalSecret = Deno.env.get("NATIVE_INTERNAL_SECRET");
   const providedInternal = req.headers.get("x-native-internal-secret");
   const isInternal = Boolean(internalSecret && providedInternal === internalSecret);
@@ -79,6 +103,116 @@ Deno.serve(withSentry("native-agent", async (req) => {
     .maybeSingle();
   if (!project) return jsonResponse({ error: "Project not found" }, 404);
   if (project.user_id !== userId) return jsonResponse({ error: "Not your project" }, 403);
+
+  // ── Worker step / failure reporting ───────────────────────────────────
+  if (mode === "step" || mode === "fail") {
+    if (!isInternal) return jsonResponse({ error: "Forbidden" }, 403);
+    const runId = body.runId;
+    if (!runId) return jsonResponse({ error: "runId required" }, 400);
+
+    const { data: run } = await admin
+      .from("native_runs")
+      .select("id, project_id, user_id, status, generation_step, tokens, cost_estimate, prompt")
+      .eq("id", runId)
+      .maybeSingle();
+    if (!run) return jsonResponse({ error: "Run not found" }, 404);
+    if (run.user_id !== userId || run.project_id !== projectId) {
+      return jsonResponse({ error: "Run mismatch" }, 403);
+    }
+
+    if (mode === "fail") {
+      const message = String(body.error ?? "Native generation failed").slice(0, 2000);
+      await failRun(admin, runId, message);
+      await addChatMessage(admin, {
+        projectId,
+        userId,
+        role: "assistant",
+        content: `Native generation failed: ${message}`,
+        metadata: { runId },
+      }).catch(() => {});
+      return jsonResponse({ ok: true });
+    }
+
+    if (run.status === "cancelled") return jsonResponse({ error: "Run cancelled" }, 409);
+
+    const { data: specRow } = await admin
+      .from("app_specs")
+      .select("spec")
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (!specRow?.spec) return jsonResponse({ error: "App spec missing" }, 500);
+    const spec = specRow.spec as any;
+
+    const workspace = await loadProjectFiles(admin, projectId);
+    if (workspace.size === 0) seedBaseFiles(workspace);
+    const shellFiles = Object.fromEntries(
+      SHELL_PATHS.map((path) => [path, workspace.get(path) ?? ""]),
+    );
+
+    const result = await runDirectStep({
+      workspace,
+      spec,
+      prompt: String(run.prompt ?? prompt),
+      shellFiles,
+      fetchImpl: fetch,
+      step: Number(run.generation_step ?? 0),
+      tokens: Number(run.tokens ?? 0),
+      cost: Number(run.cost_estimate ?? 0),
+    });
+
+    await saveProjectFiles(admin, projectId, userId, workspace);
+
+    const totalSteps = spec.screens.length + 3;
+    const patch: Record<string, unknown> = {
+      generation_step: result.nextStep,
+      stage: `gen:${Math.min(result.nextStep + 1, totalSteps)}/${totalSteps}`,
+      tokens: result.tokens,
+      cost_estimate: Number(result.cost.toFixed(6)),
+      status: "generating",
+    };
+
+    if (result.fatal) {
+      await updateRun(admin, runId, {
+        ...patch,
+        status: "failed",
+        error: [{ stage: "generating", message: result.error }],
+        finished_at: new Date().toISOString(),
+      });
+      await addChatMessage(admin, {
+        projectId,
+        userId,
+        role: "assistant",
+        content: `The generated app failed the QA gate: ${result.error}`,
+        metadata: { runId },
+      }).catch(() => {});
+      return jsonResponse({
+        done: false,
+        fatal: true,
+        nextStep: result.nextStep,
+        error: result.error,
+      });
+    }
+
+    if (result.done) {
+      await updateRun(admin, runId, { ...patch, stage: "generated" });
+      await addChatMessage(admin, {
+        projectId,
+        userId,
+        role: "assistant",
+        content: "The Flutter app is generated. Starting the APK build…",
+        metadata: { runId },
+      }).catch(() => {});
+    } else {
+      await updateRun(admin, runId, patch);
+    }
+
+    return jsonResponse({
+      done: result.done,
+      fatal: false,
+      nextStep: result.nextStep,
+      error: result.error ?? null,
+    });
+  }
 
   let runId = body.runId ?? "";
   if (!runId) {
@@ -108,6 +242,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         spec_id: specId,
         status: "generating",
         stage: "generate",
+        generation_step: 0,
       });
 
       await addChatMessage(admin, {
@@ -127,68 +262,52 @@ Deno.serve(withSentry("native-agent", async (req) => {
         metadata: { runId, spec },
       });
 
-      // Generation can outlive the 150s request limit, so it runs in the
-      // background and triggers the build itself when finished.
-      const task = (async () => {
-        try {
-          for await (
-            const _event of runNativeAgent({
-              admin,
-              projectId,
-              userId,
-              runId,
-              attempt: 1,
-              mode,
-              prompt,
-              spec,
-              errors: body.errors,
-            })
-          ) {
-            // Progress is persisted by the agent; no stream to drain.
-          }
+      const pat = Deno.env.get("GITHUB_BUILD_PAT");
+      const repo = normalizeBuildRepo(Deno.env.get("GITHUB_BUILD_REPO"));
+      const workflow = Deno.env.get("GITHUB_NATIVE_GENERATE_WORKFLOW")?.trim() ||
+        "native-generate.yml";
+      const ref = Deno.env.get("GITHUB_BUILD_REF")?.trim() || "main";
+      if (!pat || !repo || !internalSecret) {
+        throw new Error("Native worker is not configured");
+      }
 
-          const internalSecret = Deno.env.get("NATIVE_INTERNAL_SECRET");
-          if (!internalSecret) throw new Error("NATIVE_INTERNAL_SECRET is not configured");
-          await addChatMessage(admin, {
-            projectId,
-            userId,
-            role: "assistant",
-            content: "The Flutter app is generated. Starting the APK build…",
-            metadata: { runId },
-          });
-          const response = await fetch(
-            `${supabaseUrl}/functions/v1/trigger-native-build`,
-            {
-              method: "POST",
-              headers: {
-                "content-type": "application/json",
-                "x-native-internal-secret": internalSecret,
-              },
-              body: JSON.stringify({ projectId, userId, runId, attempt: 1 }),
+      const dispatch = await fetch(
+        `https://api.github.com/repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${pat}`,
+            Accept: "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            ref,
+            inputs: {
+              run_id: runId,
+              project_id: projectId,
+              user_id: userId,
+              agent_url: `${supabaseUrl}/functions/v1/native-agent`,
+              internal_secret: internalSecret,
             },
-          );
-          if (!response.ok) {
-            throw new Error(
-              `build dispatch failed: ${(await response.text()).slice(0, 300)}`,
-            );
-          }
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          console.error("native background generation failed", message);
-          await addChatMessage(admin, {
-            projectId,
-            userId,
-            role: "assistant",
-            content: `Native generation failed: ${message}`,
-            metadata: { runId },
-          }).catch(() => {});
-          await failRun(admin, runId, message).catch(() => {});
-        }
-      })();
+          }),
+        },
+      );
 
-      const runtime = (globalThis as any).EdgeRuntime;
-      if (runtime?.waitUntil) runtime.waitUntil(task);
-      else task.catch(() => {});
+      if (!dispatch.ok) {
+        const detail = `GitHub worker dispatch failed (${dispatch.status}): ${
+          (await dispatch.text()).slice(0, 300)
+        }`;
+        await failRun(admin, runId, detail);
+        await addChatMessage(admin, {
+          projectId,
+          userId,
+          role: "assistant",
+          content: `Native generation could not start: ${detail}`,
+          metadata: { runId },
+        }).catch(() => {});
+        return jsonResponse({ error: detail }, 502);
+      }
 
       return jsonResponse({
         runId,
@@ -203,6 +322,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
     }
   }
 
+  // ── Repair SSE ────────────────────────────────────────────────────────
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -218,7 +338,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
       }, 15000);
 
       try {
-        send({ type: "start", runId, mode });
+        send({ type: "start", runId, mode: "repair" });
 
         let spec = body.spec;
         if (!spec) {
@@ -247,7 +367,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
             userId,
             runId,
             attempt: Number(body.spec?.attempt ?? 1),
-            mode,
+            mode: "repair",
             prompt,
             spec,
             errors: body.errors,
@@ -259,7 +379,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         send({ type: "finish", ok: true, runId });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        console.error("native-agent error", message);
+        console.error("native-agent repair error", message);
         await failRun(admin, runId, message).catch(() => {});
         send({ type: "error", message });
       } finally {

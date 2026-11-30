@@ -1,0 +1,75 @@
+name: Generate Flutter App
+
+# Long-running generation worker. The API dispatches this once with the run
+# identity; the workflow calls native-agent one short step at a time (each
+# step is one model call), then triggers the APK build.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        required: true
+      project_id:
+        required: true
+      user_id:
+        required: true
+      agent_url:
+        required: true
+      internal_secret:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUN_ID: ${{ inputs.run_id }}
+      PROJECT_ID: ${{ inputs.project_id }}
+      USER_ID: ${{ inputs.user_id }}
+      AGENT_URL: ${{ inputs.agent_url }}
+      INTERNAL_SECRET: ${{ inputs.internal_secret }}
+
+    steps:
+      - name: Generate app step by step
+        run: |
+          set -euo pipefail
+          SUPABASE_URL="${AGENT_URL%/functions/v1/native-agent}"
+          for i in $(seq 1 12); do
+            echo "=== generation step $i ==="
+            RESP=$(curl -fsS -X POST "$AGENT_URL" \
+              -H "content-type: application/json" \
+              -H "x-native-internal-secret: $INTERNAL_SECRET" \
+              -d "{\"mode\":\"step\",\"runId\":\"$RUN_ID\",\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\"}")
+            echo "$RESP"
+
+            DONE=$(printf '%s' "$RESP" | jq -r '.done // false')
+            FATAL=$(printf '%s' "$RESP" | jq -r '.fatal // false')
+            ERROR=$(printf '%s' "$RESP" | jq -r '.error // empty')
+
+            if [ "$DONE" = "true" ]; then
+              curl -fsS -X POST "$SUPABASE_URL/functions/v1/trigger-native-build" \
+                -H "content-type: application/json" \
+                -H "x-native-internal-secret: $INTERNAL_SECRET" \
+                -d "{\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\",\"runId\":\"$RUN_ID\",\"attempt\":1}"
+              exit 0
+            fi
+
+            if [ "$FATAL" = "true" ] || [ -n "$ERROR" ]; then
+              echo "generation step failed: $ERROR"
+              exit 1
+            fi
+          done
+
+          echo "generation exceeded the step limit"
+          exit 1
+
+      - name: Report generation failure
+        if: failure()
+        run: |
+          curl -sS -X POST "$AGENT_URL" \
+            -H "content-type: application/json" \
+            -H "x-native-internal-secret: $INTERNAL_SECRET" \
+            -d "{\"mode\":\"fail\",\"runId\":\"$RUN_ID\",\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\",\"error\":\"Generation worker failed\"}" || true

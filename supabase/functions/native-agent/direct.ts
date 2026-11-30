@@ -42,13 +42,13 @@ Return ONLY one JSON object:
 {"summary":"one line","files":{"relative/path":"complete file content"}}
 No markdown, no prose.`;
 
-function pascal(key: string): string {
+export function pascal(key: string): string {
   return key.split(/[-_]/).map((part) =>
     part.charAt(0).toUpperCase() + part.slice(1)
   ).join("");
 }
 
-async function callDirect(
+export async function callDirect(
   model: string,
   messages: Array<{ role: string; content: string }>,
   fetchImpl: typeof fetch,
@@ -86,7 +86,7 @@ async function callDirect(
   };
 }
 
-function parseFilePayload(content: string): {
+export function parseFilePayload(content: string): {
   summary: string;
   files: Array<[string, string]>;
 } {

@@ -151,42 +151,64 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     const index = input.step - screenStart;
     const target = screenTarget(input.spec, index);
     try {
-      const response = await callDirect(
-        models.primary,
-        [
-          { role: "system", content: system(input, "text") },
-          {
-            role: "user",
-            content:
-              `Write ONLY the complete Dart file for ${target.path}. ` +
-              `Define class ${target.className} (StatelessWidget, StatefulWidget or ConsumerWidget).\n` +
-              `Screen: ${target.screen.label} — ${target.screen.purpose}. ` +
-              `Route: ${target.screen.route}.\n` +
-              "Use AppScaffold from ../../core/widgets/app_scaffold.dart, Material 3, " +
-              "SafeArea/scrollable bodies. Use the Drift database (localDb) from " +
-              "../../core/storage/local_db.dart for user data: query rows and insert/update " +
-              "through localDb. Do not keep a static/demo list. The current local_db.dart " +
-              "is in the system prompt, so use its real table names.\n" +
-              "Use go_router for navigation if needed. Keep it under 160 lines.\n" +
-              "Return the raw Dart source only, no markdown.",
-          },
-        ],
-        input.fetchImpl,
-        8000,
-        "text",
-      );
-      addUsage(response.usage);
-      const dart = cleanDart(response.content);
-      if (dart.startsWith("{")) {
-        const payload = parseFilePayload(dart);
-        const entry = payload.files.find(([path]) => path.endsWith(".dart"));
-        if (!entry) throw new Error("no Dart file returned");
-        assertWritablePath(entry[0]);
-        input.workspace.set(entry[0], entry[1]);
-      } else {
-        if (!dart.includes("class ")) throw new Error("no Dart class returned");
-        input.workspace.set(target.path, dart);
+      let dart: string | null = null;
+      let last = "";
+      for (const model of [models.primary, models.fallback]) {
+        if (!model) continue;
+        for (let attempt = 0; attempt < 2 && !dart; attempt++) {
+          const response = await callDirect(
+            model,
+            [
+              { role: "system", content: system(input, "text") },
+              {
+                role: "user",
+                content:
+                  `Write ONLY the complete Dart file for ${target.path}. ` +
+                  `Define class ${target.className} (StatelessWidget, StatefulWidget or ConsumerWidget).\n` +
+                  `Screen: ${target.screen.label} — ${target.screen.purpose}. ` +
+                  `Route: ${target.screen.route}.\n` +
+                  "Use AppScaffold from ../../core/widgets/app_scaffold.dart, Material 3, " +
+                  "SafeArea/scrollable bodies. Use the Drift database (localDb) from " +
+                  "../../core/storage/local_db.dart for user data: query rows and insert/update " +
+                  "through localDb. Do not keep a static/demo list. The current local_db.dart " +
+                  "is in the system prompt, so use its real table names.\n" +
+                  "Use go_router for navigation if needed. Keep it under 160 lines.\n" +
+                  "Return the raw Dart source only, no markdown." +
+                  (attempt > 0
+                    ? " The previous answer was empty or not a Dart class; return the whole file now."
+                    : ""),
+              },
+            ],
+            input.fetchImpl,
+            8000,
+            "text",
+          );
+          addUsage(response.usage);
+          last = response.content;
+          const cleaned = cleanDart(last);
+          if (cleaned.includes("class ")) {
+            dart = cleaned;
+          } else if (cleaned.startsWith("{")) {
+            try {
+              const payload = parseFilePayload(cleaned);
+              const entry = payload.files.find(([path]) => path.endsWith(".dart"));
+              if (entry && entry[1].includes("class ")) {
+                assertWritablePath(entry[0]);
+                dart = entry[1];
+              }
+            } catch {
+              // fall through to the retry below
+            }
+          }
+        }
+        if (dart) break;
       }
+      if (!dart) {
+        throw new Error(
+          `no Dart class returned (len ${last.length}): ${last.slice(0, 300)}`,
+        );
+      }
+      input.workspace.set(target.path, dart);
       return {
         done: false,
         nextStep: input.step + 1,
@@ -215,35 +237,49 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
         return `- ${screen.route} -> ${target.className} from "${importPath}" (${screen.label})`;
       }).join("\n");
 
-      const response = await callDirect(
-        models.primary,
-        [
-          { role: "system", content: system(input, "text") },
-          {
-            role: "user",
-            content:
-              "Rewrite lib/app/router.dart only. Keep the appRouterProvider shape. " +
-              "Import flutter_riverpod and go_router. Routes:\n" + routes +
-              "\nReturn the raw Dart source only, no markdown. Keep it under 120 lines.",
-          },
-        ],
-        input.fetchImpl,
-        5000,
-        "text",
-      );
-      addUsage(response.usage);
-      const dart = cleanDart(response.content);
-      if (dart.startsWith("{")) {
-        const payload = parseFilePayload(dart);
-        const router = payload.files.find(([path]) => path === "lib/app/router.dart");
-        if (!router) throw new Error("router.dart was not returned");
-        input.workspace.set("lib/app/router.dart", router[1]);
-      } else {
-        if (!dart.includes("appRouterProvider")) {
-          throw new Error("router.dart was not returned");
+      let routerDart: string | null = null;
+      let last = "";
+      for (const model of [models.primary, models.fallback]) {
+        if (!model) continue;
+        for (let attempt = 0; attempt < 2 && !routerDart; attempt++) {
+          const response = await callDirect(
+            model,
+            [
+              { role: "system", content: system(input, "text") },
+              {
+                role: "user",
+                content:
+                  "Rewrite lib/app/router.dart only. Keep the appRouterProvider shape. " +
+                  "Import flutter_riverpod and go_router. Routes:\n" + routes +
+                  "\nReturn the raw Dart source only, no markdown. Keep it under 120 lines." +
+                  (attempt > 0 ? " Return the whole router file now." : ""),
+              },
+            ],
+            input.fetchImpl,
+            5000,
+            "text",
+          );
+          addUsage(response.usage);
+          last = response.content;
+          const cleaned = cleanDart(last);
+          if (cleaned.startsWith("{")) {
+            try {
+              const payload = parseFilePayload(cleaned);
+              const router = payload.files.find(([path]) => path === "lib/app/router.dart");
+              if (router) routerDart = router[1];
+            } catch {
+              // fall through to the retry below
+            }
+          } else if (cleaned.includes("appRouterProvider")) {
+            routerDart = cleaned;
+          }
         }
-        input.workspace.set("lib/app/router.dart", dart);
+        if (routerDart) break;
       }
+      if (!routerDart) {
+        throw new Error(`router.dart was not returned (len ${last.length}): ${last.slice(0, 300)}`);
+      }
+      input.workspace.set("lib/app/router.dart", routerDart);
       return { done: false, nextStep: qaStep, wrote: true, tokens, cost };
     } catch (error) {
       return {

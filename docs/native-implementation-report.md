@@ -266,6 +266,10 @@ and the repair loop moved to the worker.
   with the incremented attempt.
 - The worker failure report no longer overwrites the build errors, so a
   retried repair keeps the real analyzer messages.
+- Repairs target only files named in actual `error` lines of the failed build
+  (not build_runner noise), include the current file content, accept raw Dart
+  or a JSON payload, retry on an empty answer, then run QA.
+- The QA fix step also retries both models before giving up.
 - Prompt rule added: Riverpod 3 uses `AsyncValue.value`, never `valueOrNull`.
 - `native-generate.yml` takes an `attempt` input so a repair rebuild keeps the
   right attempt number.

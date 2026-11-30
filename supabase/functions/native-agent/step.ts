@@ -1,5 +1,5 @@
 // One model step per HTTP request. A GitHub Actions worker calls this until
-// the app (shell screens, router, QA fix) is complete, so no single Edge
+// the app (database, screens, router, QA fix) is complete, so no single Edge
 // request needs to outlive the 150s limit.
 
 import type { AppSpec } from "../_shared/nativeTypes.ts";
@@ -18,6 +18,7 @@ export type StepInput = {
   step: number;
   tokens: number;
   cost: number;
+  errors?: unknown;
 };
 
 export type StepResult = {
@@ -40,7 +41,7 @@ No markdown, no prose.`;
 const DART_RULE = `
 
 Return ONLY the complete Dart source file. No markdown fences, no JSON,
-no explanation. Keep the file under 140 lines and keep it compiling.`;
+no explanation. Keep the file under 160 lines and keep it compiling.`;
 
 function system(input: StepInput, format: "json" | "text" = "json"): string {
   return buildFlutterSystemPrompt({
@@ -72,14 +73,25 @@ function screenTarget(spec: AppSpec, index: number) {
   };
 }
 
+function persistenceError(input: StepInput): string | null {
+  if (input.spec.dataModels.length === 0) return null;
+  const usesDb = [...input.workspace.entries()].some(([path, content]) =>
+    path.startsWith("lib/features/") && /localDb|LocalDb/.test(content)
+  );
+  if (usesDb) return null;
+  return "Screens must use the Drift database (localDb) for user data, not in-memory demo lists.";
+}
+
 export async function runDirectStep(input: StepInput): Promise<StepResult> {
   const models = requireModelConfig();
   const screens = input.spec.screens;
   const total = screens.length;
-  const routerStep = total;
-  const qaStep = total + 1;
-  const fixStep = total + 2;
-  const finalQaStep = total + 3;
+  const hasModels = input.spec.dataModels.length > 0;
+  const screenStart = 1;
+  const routerStep = screenStart + total;
+  const qaStep = routerStep + 1;
+  const fixStep = qaStep + 1;
+  const finalQaStep = fixStep + 1;
 
   let tokens = input.tokens;
   let cost = input.cost;
@@ -90,8 +102,54 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     if (Number.isFinite(stepCost)) cost += stepCost;
   };
 
-  if (input.step < total) {
-    const target = screenTarget(input.spec, input.step);
+  // 0. Database schema (only when the spec has data models).
+  if (input.step === 0) {
+    if (!hasModels) {
+      return { done: false, nextStep: 1, wrote: false, tokens, cost };
+    }
+    try {
+      const response = await callDirect(
+        models.primary,
+        [
+          { role: "system", content: system(input, "text") },
+          {
+            role: "user",
+            content:
+              "Rewrite lib/core/storage/local_db.dart only. Keep the AppSettings table.\n" +
+              "Add Drift tables for these data models:\n" +
+              JSON.stringify(input.spec.dataModels, null, 2) +
+              "\nUse @DriftDatabase(tables: [AppSettings, ...]) and schemaVersion 1.\n" +
+              "Map text -> TextColumn, integer -> IntColumn, boolean -> BoolColumn, " +
+              "datetime -> DateTimeColumn. Return raw Dart only.",
+          },
+        ],
+        input.fetchImpl,
+        4000,
+        "text",
+      );
+      addUsage(response.usage);
+      const dart = cleanDart(response.content);
+      if (!dart.includes("@DriftDatabase") || !dart.includes("class LocalDb")) {
+        throw new Error("local_db.dart was not returned");
+      }
+      input.workspace.set("lib/core/storage/local_db.dart", dart);
+      return { done: false, nextStep: 1, wrote: true, tokens, cost };
+    } catch (error) {
+      return {
+        done: false,
+        nextStep: 0,
+        wrote: false,
+        tokens,
+        cost,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+
+  // 1..n. One screen per step.
+  if (input.step >= screenStart && input.step < screenStart + total) {
+    const index = input.step - screenStart;
+    const target = screenTarget(input.spec, index);
     try {
       const response = await callDirect(
         models.primary,
@@ -101,13 +159,15 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
             role: "user",
             content:
               `Write ONLY the complete Dart file for ${target.path}. ` +
-              `Define class ${target.className} (StatelessWidget or ConsumerWidget).\n` +
+              `Define class ${target.className} (StatelessWidget, StatefulWidget or ConsumerWidget).\n` +
               `Screen: ${target.screen.label} — ${target.screen.purpose}. ` +
               `Route: ${target.screen.route}.\n` +
               "Use AppScaffold from ../../core/widgets/app_scaffold.dart, Material 3, " +
-              "SafeArea/scrollable bodies. Do not use AppLocalizations keys; write the " +
-              "visible text directly from the spec. Use go_router for navigation if needed. " +
-              "Keep it under 140 lines.\n" +
+              "SafeArea/scrollable bodies. Use the Drift database (localDb) from " +
+              "../../core/storage/local_db.dart for user data: query rows and insert/update " +
+              "through localDb. Do not keep a static/demo list. The current local_db.dart " +
+              "is in the system prompt, so use its real table names.\n" +
+              "Use go_router for navigation if needed. Keep it under 160 lines.\n" +
               "Return the raw Dart source only, no markdown.",
           },
         ],
@@ -146,6 +206,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     }
   }
 
+  // n+1. Router.
   if (input.step === routerStep) {
     try {
       const routes = screens.map((screen, index) => {
@@ -183,13 +244,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
         }
         input.workspace.set("lib/app/router.dart", dart);
       }
-      return {
-        done: false,
-        nextStep: qaStep,
-        wrote: true,
-        tokens,
-        cost,
-      };
+      return { done: false, nextStep: qaStep, wrote: true, tokens, cost };
     } catch (error) {
       return {
         done: false,
@@ -202,20 +257,26 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     }
   }
 
+  // n+2. QA.
   if (input.step === qaStep) {
     const qa = validateNativeProject(input.workspace);
+    const dbError = qa.ok ? persistenceError(input) : null;
+    const ok = qa.ok && !dbError;
     return {
-      done: qa.ok,
-      nextStep: qa.ok ? input.step : fixStep,
+      done: ok,
+      nextStep: ok ? input.step : fixStep,
       wrote: false,
       tokens,
       cost,
-      error: qa.ok ? undefined : describeQaErrors(qa),
+      error: ok ? undefined : (dbError ?? describeQaErrors(qa)),
     };
   }
 
+  // n+3. One QA fix pass.
   if (input.step === fixStep) {
     const qa = validateNativeProject(input.workspace);
+    const dbError = qa.ok ? persistenceError(input) : null;
+    const reason = dbError ?? describeQaErrors(qa);
     try {
       const response = await callDirect(
         models.fallback || models.primary,
@@ -223,7 +284,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
           { role: "system", content: system(input) },
           {
             role: "user",
-            content: `The QA gate rejected the project:\n${describeQaErrors(qa)}\n` +
+            content: `The QA gate rejected the project:\n${reason}\n` +
               "Return only the files that fix these errors as JSON.",
           },
         ],
@@ -236,13 +297,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
         assertWritablePath(path);
         input.workspace.set(path, body);
       }
-      return {
-        done: false,
-        nextStep: finalQaStep,
-        wrote: true,
-        tokens,
-        cost,
-      };
+      return { done: false, nextStep: finalQaStep, wrote: true, tokens, cost };
     } catch (error) {
       return {
         done: false,
@@ -255,18 +310,78 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     }
   }
 
+  // n+4. Final QA.
   if (input.step === finalQaStep) {
     const qa = validateNativeProject(input.workspace);
+    const dbError = qa.ok ? persistenceError(input) : null;
+    const ok = qa.ok && !dbError;
     return {
-      done: qa.ok,
+      done: ok,
       nextStep: input.step,
       wrote: false,
       tokens,
       cost,
-      error: qa.ok ? undefined : describeQaErrors(qa),
-      fatal: !qa.ok,
+      error: ok ? undefined : (dbError ?? describeQaErrors(qa)),
+      fatal: !ok,
     };
   }
 
   return { done: true, nextStep: input.step, wrote: false, tokens, cost };
+}
+
+export async function runRepairStep(input: StepInput): Promise<StepResult> {
+  const models = requireModelConfig();
+  let tokens = input.tokens;
+  let cost = input.cost;
+
+  if (input.step === 0) {
+    try {
+      const response = await callDirect(
+        models.fallback || models.primary,
+        [
+          { role: "system", content: system(input) },
+          {
+            role: "user",
+            content:
+              "The native build failed. Errors:\n" +
+              JSON.stringify(input.errors ?? [], null, 2).slice(0, 8000) +
+              "\nFix the project. Return only the files that must change as JSON " +
+              '{"files":{"relative/path":"complete file content"}}.',
+          },
+        ],
+        input.fetchImpl,
+        8000,
+      );
+      tokens += Number(response.usage?.total_tokens ?? 0) || 0;
+      const stepCost = Number(response.usage?.cost ?? 0);
+      if (Number.isFinite(stepCost)) cost += stepCost;
+      const payload = parseFilePayload(response.content);
+      for (const [path, body] of payload.files) {
+        assertWritablePath(path);
+        input.workspace.set(path, body);
+      }
+      return { done: false, nextStep: 1, wrote: true, tokens, cost };
+    } catch (error) {
+      return {
+        done: false,
+        nextStep: 0,
+        wrote: false,
+        tokens,
+        cost,
+        error: error instanceof Error ? error.message : String(error),
+        fatal: true,
+      };
+    }
+  }
+
+  const qa = validateNativeProject(input.workspace);
+  return {
+    done: qa.ok,
+    nextStep: input.step,
+    wrote: false,
+    tokens,
+    cost,
+    error: qa.ok ? undefined : describeQaErrors(qa),
+    fatal: !qa.ok,
+  };
 }

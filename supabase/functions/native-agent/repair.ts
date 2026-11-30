@@ -4,13 +4,12 @@
 
 import { decideRepair, type RepairDecision } from "./repairPolicy.ts";
 import { readModelConfig } from "./models.ts";
+import { normalizeBuildRepo } from "../_shared/nativeBuild.ts";
 
 const TEST_STAGES = ["pub_get", "codegen", "analyze", "test", "lint"];
 
 export async function repairRun(admin: any, runId: string): Promise<RepairDecision> {
   const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-  const internalSecret = Deno.env.get("NATIVE_INTERNAL_SECRET");
-  if (!internalSecret) throw new Error("NATIVE_INTERNAL_SECRET is not configured");
 
   const { data: run, error: runError } = await admin
     .from("native_runs")
@@ -76,68 +75,50 @@ export async function repairRun(admin: any, runId: string): Promise<RepairDecisi
       status: "repairing",
       stage: "repair",
       attempt: nextAttempt,
-      error: null,
+      generation_step: 0,
     })
     .eq("id", runId);
 
-  const { data: specRow } = await admin
-    .from("app_specs")
-    .select("spec")
-    .eq("project_id", run.project_id)
-    .maybeSingle();
-
-  const headers = {
-    "content-type": "application/json",
-    "x-native-internal-secret": internalSecret,
-  };
-
-  const agentResponse = await fetch(`${supabaseUrl}/functions/v1/native-agent`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      projectId: run.project_id,
-      userId: run.user_id,
-      runId,
-      mode: "repair",
-      prompt: run.prompt,
-      spec: specRow?.spec ?? null,
-      errors: run.error ?? [],
-    }),
-  });
-
-  if (!agentResponse.ok) {
-    const detail = `repair agent failed (${agentResponse.status}): ${(await agentResponse.text()).slice(0, 300)}`;
+  const pat = Deno.env.get("GITHUB_BUILD_PAT");
+  const repo = normalizeBuildRepo(Deno.env.get("GITHUB_BUILD_REPO"));
+  const workflow = Deno.env.get("GITHUB_NATIVE_GENERATE_WORKFLOW")?.trim() ||
+    "native-generate.yml";
+  const ref = Deno.env.get("GITHUB_BUILD_REF")?.trim() || "main";
+  if (!pat || !repo) {
+    const detail = "Repair worker is not configured (GITHUB_BUILD_PAT / GITHUB_BUILD_REPO)";
     await admin.from("native_runs")
       .update({ status: "failed", error: [{ stage, message: detail }], finished_at: new Date().toISOString() })
       .eq("id", runId);
     return { action: "stop", reason: detail };
   }
 
-  // Consume the SSE stream so the agent finishes its work in this request.
-  await agentResponse.text();
+  const dispatch = await fetch(
+    `https://api.github.com/repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${pat}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ref,
+        inputs: {
+          run_id: runId,
+          project_id: run.project_id,
+          user_id: run.user_id,
+          agent_url: `${supabaseUrl}/functions/v1/native-agent`,
+          repair: "true",
+        },
+      }),
+    },
+  );
 
-  const { data: after } = await admin
-    .from("native_runs")
-    .select("status")
-    .eq("id", runId)
-    .maybeSingle();
-  if (after?.status === "failed") {
-    return { action: "stop", reason: "repair agent marked the run failed" };
-  }
-
-  const buildResponse = await fetch(`${supabaseUrl}/functions/v1/trigger-native-build`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      projectId: run.project_id,
-      userId: run.user_id,
-      runId,
-      attempt: nextAttempt,
-    }),
-  });
-
-  if (!buildResponse.ok) {
-    const detail = `rebuild dispatch failed (${buildResponse.status}): ${(await buildResponse.text()).slice(0, 300)}`;
+  if (!dispatch.ok) {
+    const detail = `repair worker dispatch failed (${dispatch.status}): ${
+      (await dispatch.text()).slice(0, 300)
+    }`;
     await admin.from("native_runs")
       .update({ status: "failed", error: [{ stage, message: detail }], finished_at: new Date().toISOString() })
       .eq("id", runId);

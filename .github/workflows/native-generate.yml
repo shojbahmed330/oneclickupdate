@@ -15,6 +15,9 @@ on:
         required: true
       agent_url:
         required: true
+      repair:
+        required: false
+        default: "false"
 
 permissions:
   contents: read
@@ -29,6 +32,7 @@ jobs:
       USER_ID: ${{ inputs.user_id }}
       AGENT_URL: ${{ inputs.agent_url }}
       INTERNAL_SECRET: ${{ secrets.NATIVE_INTERNAL_SECRET }}
+      REPAIR: ${{ inputs.repair }}
 
     steps:
       - name: Generate app step by step
@@ -40,7 +44,7 @@ jobs:
             RESP=$(curl -fsS -X POST "$AGENT_URL" \
               -H "content-type: application/json" \
               -H "x-native-internal-secret: $INTERNAL_SECRET" \
-              -d "{\"mode\":\"step\",\"runId\":\"$RUN_ID\",\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\"}")
+              -d "{\"mode\":\"step\",\"runId\":\"$RUN_ID\",\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\",\"repair\":\"$REPAIR\"}")
             echo "$RESP"
 
             DONE=$(printf '%s' "$RESP" | jq -r '.done // false')

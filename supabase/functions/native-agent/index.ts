@@ -25,7 +25,7 @@ import {
   updateRun,
 } from "./persist.ts";
 import { runNativeAgent } from "./runNativeAgent.ts";
-import { runDirectStep } from "./step.ts";
+import { runDirectStep, runRepairStep } from "./step.ts";
 
 type AgentMode = "generate" | "repair" | "step" | "fail";
 
@@ -39,6 +39,7 @@ type AgentBody = {
   userId?: string;
   language?: string;
   error?: string;
+  repair?: boolean | string;
 };
 
 const SHELL_PATHS = [
@@ -112,7 +113,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
     const { data: run } = await admin
       .from("native_runs")
-      .select("id, project_id, user_id, status, generation_step, tokens, cost_estimate, prompt")
+      .select("id, project_id, user_id, status, generation_step, tokens, cost_estimate, prompt, error")
       .eq("id", runId)
       .maybeSingle();
     if (!run) return jsonResponse({ error: "Run not found" }, 404);
@@ -142,6 +143,28 @@ Deno.serve(withSentry("native-agent", async (req) => {
       .maybeSingle();
     if (!specRow?.spec) return jsonResponse({ error: "App spec missing" }, 500);
     const spec = specRow.spec as any;
+    const repair = body.repair === true || body.repair === "true";
+
+    // Ensure every screen's data name has a model so the database step runs.
+    if (!repair && Array.isArray(spec.dataModels) && Array.isArray(spec.screens)) {
+      const names = new Set(spec.dataModels.map((model: any) => String(model?.name)));
+      for (const screen of spec.screens) {
+        for (const data of Array.isArray(screen?.data) ? screen.data : []) {
+          const name = String(data);
+          if (!names.has(name)) {
+            names.add(name);
+            spec.dataModels.push({
+              name,
+              storage: "local",
+              fields: [
+                { name: "title", type: "text", required: true },
+                { name: "created_at", type: "datetime", required: true },
+              ],
+            });
+          }
+        }
+      }
+    }
 
     const workspace = await loadProjectFiles(admin, projectId);
     if (workspace.size === 0) seedBaseFiles(workspace);
@@ -149,20 +172,32 @@ Deno.serve(withSentry("native-agent", async (req) => {
       SHELL_PATHS.map((path) => [path, workspace.get(path) ?? ""]),
     );
 
-    const result = await runDirectStep({
-      workspace,
-      spec,
-      prompt: String(run.prompt ?? prompt),
-      shellFiles,
-      fetchImpl: fetch,
-      step: Number(run.generation_step ?? 0),
-      tokens: Number(run.tokens ?? 0),
-      cost: Number(run.cost_estimate ?? 0),
-    });
+    const result = repair
+      ? await runRepairStep({
+        workspace,
+        spec,
+        prompt: String(run.prompt ?? prompt),
+        shellFiles,
+        fetchImpl: fetch,
+        step: Number(run.generation_step ?? 0),
+        tokens: Number(run.tokens ?? 0),
+        cost: Number(run.cost_estimate ?? 0),
+        errors: run.error ?? [],
+      })
+      : await runDirectStep({
+        workspace,
+        spec,
+        prompt: String(run.prompt ?? prompt),
+        shellFiles,
+        fetchImpl: fetch,
+        step: Number(run.generation_step ?? 0),
+        tokens: Number(run.tokens ?? 0),
+        cost: Number(run.cost_estimate ?? 0),
+      });
 
     await saveProjectFiles(admin, projectId, userId, workspace);
 
-    const totalSteps = spec.screens.length + 3;
+    const totalSteps = repair ? 2 : spec.screens.length + 5;
     const patch: Record<string, unknown> = {
       generation_step: result.nextStep,
       stage: `gen:${Math.min(result.nextStep + 1, totalSteps)}/${totalSteps}`,
@@ -199,7 +234,9 @@ Deno.serve(withSentry("native-agent", async (req) => {
         projectId,
         userId,
         role: "assistant",
-        content: "The Flutter app is generated. Starting the APK build…",
+        content: repair
+          ? "Repair applied. Rebuilding the APK…"
+          : "The Flutter app is generated. Starting the APK build…",
         metadata: { runId },
       }).catch(() => {});
     } else {

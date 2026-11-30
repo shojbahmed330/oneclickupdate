@@ -210,6 +210,23 @@ Still missing: the one-prompt model generation path needs a stale-run
 watchdog, and the Studio chat input still routes to the React agent for native
 projects.
 
+### Native handoff and watchdog
+
+- The Studio detects native projects (`app_specs`) and replaces the React
+  composer with a “Native Flutter project / Open native builder” panel, so the
+  React agent cannot overwrite the Flutter app. `/native?project=<id>`
+  continues the same project instead of creating a new one.
+- `native_runs` now has a pg_cron watchdog (`native-stale-runs`, every 10
+  minutes) that fails runs stuck in `spec`/`generating` for 15+ minutes; the
+  client shows a timeout after 12 minutes.
+- Per-call model timeouts were added. However, the OpenRouter request can
+  still outlive the Edge background window; a live test stayed `generating`
+  past 10 minutes. The one-prompt generation therefore remains the open
+  blocker: it needs a long-running worker or queue instead of
+  `EdgeRuntime.waitUntil` for this model/provider.
+- Verified in the Studio: Code tab lists the native files, chat shows the APK
+  messages, and the native-handoff link is visible.
+
 ## Next steps for the owner
 
 1. **Top up OpenRouter credits** (or swap `OPENROUTER_API_KEY` to a funded key),

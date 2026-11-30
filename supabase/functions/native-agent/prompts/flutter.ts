@@ -7,6 +7,7 @@ export type PromptInput = {
   mode: "generate" | "repair";
   spec: AppSpec;
   files: string[];
+  shellFiles?: Record<string, string>;
   errors?: unknown;
 };
 
@@ -32,14 +33,15 @@ Hard rules:
 - No new dependencies. No analytics, ads or tracking.
 - Secrets are names only, requested with request_secret.`;
 
-const GENERATION_RULES = `Build the app described by the spec. Order:
-1. list_dir / read router.dart, i18n.dart, local_db.dart, home_screen.dart.
-2. Add Drift tables for the spec data models (local storage).
-3. Write one feature folder per screen under lib/features/<feature>/.
-4. Update lib/app/router.dart with the routes.
-5. Add every label to lib/core/i18n.dart (_en and _bn).
-6. Wire real state with Riverpod; seed demo data only when it helps.
-7. Call done_native with a one-line summary when the app is complete.`;
+const GENERATION_RULES = `Build the app described by the spec. The shell files above are
+current in the workspace: do NOT call read_file on router.dart, i18n.dart,
+local_db.dart, home_screen.dart or app.dart. Read at most two other files.
+1. Add Drift tables for the spec data models (local storage).
+2. Write one feature folder per screen under lib/features/<feature>/.
+3. Update lib/app/router.dart with the routes (rewrite the whole file).
+4. Add every label to lib/core/i18n.dart (_en and _bn; rewrite the whole file).
+5. Wire real state with Riverpod; seed demo data only when it helps.
+6. Call done_native with a one-line summary when the app is complete.`;
 
 const REPAIR_RULES = `Repair a failed cloud build with the smallest correct change.
 1. Read the error stages and the files they mention.
@@ -49,6 +51,13 @@ const REPAIR_RULES = `Repair a failed cloud build with the smallest correct chan
 
 export function buildFlutterSystemPrompt(input: PromptInput): string {
   const files = input.files.slice(0, 200).join("\n");
+  const shell = input.shellFiles
+    ? Object.entries(input.shellFiles)
+      .filter(([, content]) => content)
+      .map(([path, content]) => `--- ${path} ---\n${content}`)
+      .join("\n\n")
+    : "";
+
   return `You are OneClick Studio's native Flutter engineer.
 
 ${BASE_CONTRACT}
@@ -56,6 +65,7 @@ ${BASE_CONTRACT}
 Current workspace files:
 ${files}
 
+${shell ? `Current shell file contents (already in the workspace; do not read these):\n${shell}\n` : ""}
 Spec:
 ${JSON.stringify(input.spec, null, 2)}
 

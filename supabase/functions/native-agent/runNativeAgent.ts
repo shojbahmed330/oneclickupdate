@@ -37,6 +37,13 @@ export type RunNativeAgentInput = {
 
 const MAX_STEPS = 28;
 const TOOL_OUTPUT_LIMIT = 12000;
+const SHELL_PATHS = [
+  "lib/app/app.dart",
+  "lib/app/router.dart",
+  "lib/core/i18n.dart",
+  "lib/core/storage/local_db.dart",
+  "lib/features/home/home_screen.dart",
+];
 
 async function callModel(
   model: string,
@@ -121,6 +128,9 @@ export async function* runNativeAgent(
         mode: input.mode,
         spec: input.spec,
         files: [...workspace.keys()].sort(),
+        shellFiles: Object.fromEntries(
+          SHELL_PATHS.map((path) => [path, workspace.get(path) ?? ""]),
+        ),
         errors: input.errors,
       }),
     },
@@ -140,9 +150,13 @@ export async function* runNativeAgent(
   let qaFailure = "";
   let totalTokens = 0;
   let totalCost = 0;
+  let readCalls = 0;
+  let stepsWithoutWrites = 0;
+  let textNudges = 0;
 
   for (let step = 1; step <= maxSteps; step += 1) {
     yield { type: "step", step, maxSteps };
+    let wroteThisStep = false;
 
     let result: { message: any; usage: Record<string, unknown> };
     try {
@@ -166,8 +180,21 @@ export async function* runNativeAgent(
         summary = content;
         yield { type: "text-delta", delta: content };
       }
-      completed = wroteFiles;
-      break;
+      if (wroteFiles) {
+        completed = true;
+        break;
+      }
+      if (textNudges >= 2) break;
+
+      textNudges += 1;
+      messages.push({ role: "assistant", content: content || "" });
+      messages.push({
+        role: "user",
+        content:
+          "Do not describe the plan or ask questions. Call write_file now to create " +
+          "the feature files, update the router and i18n, then call done_native.",
+      });
+      continue;
     }
 
     messages.push({
@@ -194,16 +221,25 @@ export async function* runNativeAgent(
       };
 
       let output: Record<string, unknown>;
-      try {
-        output = await executeTool(name, args, toolContext);
-        if (["write_file", "edit_file", "multi_edit", "delete_file"].includes(name)) {
-          wroteFiles = true;
-        }
-      } catch (error) {
+      if (name === "read_file" && readCalls >= 6) {
         output = {
-          error: error instanceof Error ? error.message : String(error),
+          error:
+            "Read budget exhausted. Stop reading and write the feature files now.",
         };
+      } else {
+        try {
+          output = await executeTool(name, args, toolContext);
+          if (["write_file", "edit_file", "multi_edit", "delete_file"].includes(name)) {
+            wroteFiles = true;
+            wroteThisStep = true;
+          }
+        } catch (error) {
+          output = {
+            error: error instanceof Error ? error.message : String(error),
+          };
+        }
       }
+      if (name === "read_file") readCalls += 1;
 
       yield {
         type: "tool-output",
@@ -246,6 +282,18 @@ export async function* runNativeAgent(
 
     await saveProjectFiles(input.admin, input.projectId, input.userId, workspace);
     yield { type: "files-saved", files: workspace.size };
+
+    if (wroteThisStep) {
+      stepsWithoutWrites = 0;
+    } else {
+      stepsWithoutWrites += 1;
+      messages.push({
+        role: "user",
+        content:
+          "You have not written any files yet. Do not call read_file again. " +
+          "Write the feature files now, then call done_native when complete.",
+      });
+    }
 
     if (finished) break;
   }

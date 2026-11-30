@@ -71,6 +71,7 @@ async function callModel(
       tool_choice: toolChoice,
       temperature: 0.2,
       max_tokens: 8000,
+      reasoning: { effort: "low" },
     }),
     signal: AbortSignal.timeout(120_000),
   });

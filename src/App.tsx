@@ -48,6 +48,7 @@ const GithubOAuthCallback = () => {
 const Index = lazy(() => import("./pages/Index.tsx"));
 const Projects = lazy(routeImporters.projects); // formerly /dashboard, now /projects
 const Builder = lazy(() => import("./pages/BuilderV2.tsx")); // new Daytona-backed agent workspace
+const NativeBuilder = lazy(() => import("./pages/NativeBuilder.tsx")); // native Flutter APK pipeline
 const Profile = lazy(routeImporters.profile);
 const Shop = lazy(routeImporters.shop);
 const Admin = lazy(routeImporters.admin); // mounted at /admin
@@ -164,6 +165,9 @@ const App = () => (
 
                 {/* Projects = the project list (formerly /dashboard) */}
                 <Route path="/projects" element={<Lazy><Projects /></Lazy>} />
+
+                {/* Native Flutter pipeline: one prompt -> Flutter app -> APK */}
+                <Route path="/native" element={<Lazy heavy><NativeBuilder /></Lazy>} />
 
                 <Route path="/profile" element={<Lazy><Profile /></Lazy>} />
                 <Route path="/shop" element={<Lazy><Shop /></Lazy>} />

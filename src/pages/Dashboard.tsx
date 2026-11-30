@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock, LayoutGrid } from "lucide-react";
+import { Plus, ArrowLeft, FolderKanban, Coins, Hammer, Clock, LayoutGrid, Smartphone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { m } from "framer-motion";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -226,6 +226,14 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2">
+            <Link
+              to="/native"
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted/60 border border-border/60 transition"
+              aria-label="Native app builder"
+            >
+              <Smartphone size={15} />
+              <span className="hidden sm:inline">Native APK</span>
+            </Link>
             {/* Templates menu — opens a gallery sheet/dialog. Lives in the header
                 so the projects section below stays clean and focused. */}
             <button

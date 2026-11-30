@@ -250,9 +250,25 @@ habit, settings), `flutter analyze` and `flutter test` clean, APK built:
 - Run `af350cd9-bd34-4040-a137-c436f1298b10`, build
   `e4eb063a-8b01-4f02-8a4d-63e6b5acc2c7`.
 
-Known follow-up: the generated screens currently keep demo state in memory;
-the prompt should require Drift persistence for user data. The repair loop
-still uses the older SSE agent path (the build succeeded, so it did not run).
+Follow-up handled in the next section: the screens needed Drift persistence,
+and the repair loop moved to the worker.
+
+### Persistence + worker repairs (2026-12-01, later)
+
+- The step prompt now requires the Drift database (`local_db`) for user data.
+  A second generated habit tracker produced `Habits` + `HabitLogs` tables and
+  its screens query/insert through `localDb` (run
+  `b85a4ae9-f41b-450e-82f1-8ee86a287d5b`).
+- That build failed `flutter analyze` on Riverpod 3 (`valueOrNull` is gone).
+  The webhook handed the errors to the repair factory, which now also runs on
+  the GitHub worker instead of an SSE request: one raw-Dart rewrite per
+  failing file (from the paths in the build errors), then QA, then a rebuild
+  with the incremented attempt.
+- The worker failure report no longer overwrites the build errors, so a
+  retried repair keeps the real analyzer messages.
+- Prompt rule added: Riverpod 3 uses `AsyncValue.value`, never `valueOrNull`.
+- `native-generate.yml` takes an `attempt` input so a repair rebuild keeps the
+  right attempt number.
 
 ## Next steps for the owner
 

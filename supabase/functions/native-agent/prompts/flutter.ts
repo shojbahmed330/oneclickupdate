@@ -24,7 +24,8 @@ const BASE_CONTRACT = `Pinned Flutter base (do not re-scaffold):
 Hard rules:
 - Complete, compiling Dart with null safety. No TODO placeholders.
 - go_router for navigation; every screen has a route.
-- Riverpod for state (ConsumerWidget / Provider).
+- Riverpod for state (ConsumerWidget / Provider). Riverpod 3: read an
+  AsyncValue with `.value` (never `valueOrNull`); use `.when(...)` for UI.
 - Local-first user data in Drift. Never SharedPreferences for user data.
 - Material 3, Theme.of(context), SafeArea, scrollable bodies, no overflow.
 - Every visible string exists in both _en and _bn.

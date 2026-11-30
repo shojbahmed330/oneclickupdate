@@ -336,7 +336,7 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
   const raw = JSON.stringify(input.errors ?? []);
   const files = [...new Set(
     [...raw.matchAll(/lib\/[A-Za-z0-9_\/.\-]+\.dart/g)].map((match) => match[0]),
-  )];
+  )].slice(0, 8);
 
   if (files.length === 0) {
     return {

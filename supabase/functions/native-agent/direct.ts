@@ -53,6 +53,7 @@ export async function callDirect(
   messages: Array<{ role: string; content: string }>,
   fetchImpl: typeof fetch,
   maxTokens: number,
+  format: "json" | "text" = "json",
 ): Promise<{ content: string; usage: Record<string, unknown> }> {
   const apiKey = Deno.env.get("OPENROUTER_API_KEY");
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
@@ -70,7 +71,8 @@ export async function callDirect(
       messages,
       temperature: 0.2,
       max_tokens: maxTokens,
-      response_format: { type: "json_object" },
+      ...(format === "json" ? { response_format: { type: "json_object" } } : {}),
+      reasoning: { effort: "low" },
     }),
     signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
@@ -80,8 +82,15 @@ export async function callDirect(
     throw new Error(`OpenRouter ${response.status}: ${text.slice(0, 300)}`);
   }
   const data = await response.json();
+  const content = String(data?.choices?.[0]?.message?.content ?? "");
+  console.log(
+    "direct content",
+    content.length,
+    "reasoning",
+    data?.usage?.completion_tokens_details?.reasoning_tokens ?? 0,
+  );
   return {
-    content: String(data?.choices?.[0]?.message?.content ?? ""),
+    content,
     usage: (data?.usage ?? {}) as Record<string, unknown>,
   };
 }
@@ -92,7 +101,11 @@ export function parseFilePayload(content: string): {
 } {
   const start = content.indexOf("{");
   const end = content.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("model did not return JSON");
+  if (start < 0 || end <= start) {
+    throw new Error(
+      `model did not return JSON: ${content.slice(0, 240) || "<empty>"}`,
+    );
+  }
 
   const parsed = JSON.parse(content.slice(start, end + 1));
   const raw = parsed?.files;

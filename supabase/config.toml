@@ -36,3 +36,6 @@ verify_jwt = false
 
 [functions.native-agent]
 verify_jwt = false
+
+[functions.trigger-native-build]
+verify_jwt = false

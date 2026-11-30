@@ -227,6 +227,33 @@ projects.
 - Verified in the Studio: Code tab lists the native files, chat shows the APK
   messages, and the native-handoff link is visible.
 
+### Working one-prompt worker (2026-12-01)
+
+The generation blocker is fixed by moving the model loop to GitHub Actions:
+
+- `native-generate.yml` (build repo) calls `native-agent` one short step at a
+  time: one call per screen, then the router, then QA, then an optional fix
+  and final QA. Each call fits the Edge limit; the runner can wait for hours.
+- The step endpoint persists the workspace after every step and advances
+  `native_runs.generation_step`, so progress is durable and resumable.
+- Screens are generated as **raw Dart** (no JSON escaping) with a 140-line cap
+  and `reasoning: effort low`; this fixed the truncated-JSON failures.
+- The worker secret now lives in the build repo's Actions secrets, not in
+  workflow inputs. It was rotated after the earlier log exposure.
+
+**First fully generated app:** 5 screens (home, stats, habit detail, new
+habit, settings), `flutter analyze` and `flutter test` clean, APK built:
+
+- `C:\Users\rajsh\Downloads\Streakly-1.0.0.apk`
+- 20,776,646 bytes (19.8 MB), 368 s to APK, 62,233 tokens, ~$0.0173.
+- SHA256 `AF653A3AED259ABFA0ADDBDAF20AB34B64F6D713625581FB7F69A28537C60631`.
+- Run `af350cd9-bd34-4040-a137-c436f1298b10`, build
+  `e4eb063a-8b01-4f02-8a4d-63e6b5acc2c7`.
+
+Known follow-up: the generated screens currently keep demo state in memory;
+the prompt should require Drift persistence for user data. The repair loop
+still uses the older SSE agent path (the build succeeded, so it did not run).
+
 ## Next steps for the owner
 
 1. **Top up OpenRouter credits** (or swap `OPENROUTER_API_KEY` to a funded key),

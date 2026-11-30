@@ -37,13 +37,26 @@ Return ONLY one JSON object:
 {"summary":"one line","files":{"relative/path":"complete file content"}}
 No markdown, no prose.`;
 
-function system(input: StepInput): string {
+const DART_RULE = `
+
+Return ONLY the complete Dart source file. No markdown fences, no JSON,
+no explanation. Keep the file under 140 lines and keep it compiling.`;
+
+function system(input: StepInput, format: "json" | "text" = "json"): string {
   return buildFlutterSystemPrompt({
     mode: "generate",
     spec: input.spec,
     files: [...input.workspace.keys()].sort(),
     shellFiles: input.shellFiles,
-  }) + JSON_RULE;
+  }) + (format === "text" ? DART_RULE : JSON_RULE);
+}
+
+function cleanDart(content: string): string {
+  let value = content.trim();
+  if (value.startsWith("```")) {
+    value = value.replace(/^```(?:dart)?\s*\n?/i, "").replace(/```\s*$/, "").trim();
+  }
+  return value;
 }
 
 function screenTarget(spec: AppSpec, index: number) {
@@ -83,36 +96,43 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
       const response = await callDirect(
         models.primary,
         [
-          { role: "system", content: system(input) },
+          { role: "system", content: system(input, "text") },
           {
             role: "user",
             content:
-              `Write ONLY the file ${target.path}. Define class ${target.className} ` +
-              `(StatelessWidget or ConsumerWidget). It must compile.\n` +
+              `Write ONLY the complete Dart file for ${target.path}. ` +
+              `Define class ${target.className} (StatelessWidget or ConsumerWidget).\n` +
               `Screen: ${target.screen.label} — ${target.screen.purpose}. ` +
               `Route: ${target.screen.route}.\n` +
               "Use AppScaffold from ../../core/widgets/app_scaffold.dart, Material 3, " +
               "SafeArea/scrollable bodies. Do not use AppLocalizations keys; write the " +
-              "visible text directly from the spec. Use go_router for navigation if needed.\n" +
-              `Return {"files":{"${target.path}":"<complete Dart>"}}.`,
+              "visible text directly from the spec. Use go_router for navigation if needed. " +
+              "Keep it under 140 lines.\n" +
+              "Return the raw Dart source only, no markdown.",
           },
         ],
         input.fetchImpl,
-        2600,
+        8000,
+        "text",
       );
       addUsage(response.usage);
-      const payload = parseFilePayload(response.content);
-      const entry = payload.files.find(([path]) => path.endsWith(".dart"));
-      if (!entry) throw new Error("no Dart file returned");
-      assertWritablePath(entry[0]);
-      input.workspace.set(entry[0], entry[1]);
+      const dart = cleanDart(response.content);
+      if (dart.startsWith("{")) {
+        const payload = parseFilePayload(dart);
+        const entry = payload.files.find(([path]) => path.endsWith(".dart"));
+        if (!entry) throw new Error("no Dart file returned");
+        assertWritablePath(entry[0]);
+        input.workspace.set(entry[0], entry[1]);
+      } else {
+        if (!dart.includes("class ")) throw new Error("no Dart class returned");
+        input.workspace.set(target.path, dart);
+      }
       return {
         done: false,
         nextStep: input.step + 1,
         wrote: true,
         tokens,
         cost,
-        summary: payload.summary,
       };
     } catch (error) {
       return {
@@ -137,23 +157,32 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
       const response = await callDirect(
         models.primary,
         [
-          { role: "system", content: system(input) },
+          { role: "system", content: system(input, "text") },
           {
             role: "user",
             content:
               "Rewrite lib/app/router.dart only. Keep the appRouterProvider shape. " +
               "Import flutter_riverpod and go_router. Routes:\n" + routes +
-              "\nReturn {\"files\":{\"lib/app/router.dart\":\"<complete Dart>\"}}.",
+              "\nReturn the raw Dart source only, no markdown. Keep it under 120 lines.",
           },
         ],
         input.fetchImpl,
-        2400,
+        5000,
+        "text",
       );
       addUsage(response.usage);
-      const payload = parseFilePayload(response.content);
-      const router = payload.files.find(([path]) => path === "lib/app/router.dart");
-      if (!router) throw new Error("router.dart was not returned");
-      input.workspace.set("lib/app/router.dart", router[1]);
+      const dart = cleanDart(response.content);
+      if (dart.startsWith("{")) {
+        const payload = parseFilePayload(dart);
+        const router = payload.files.find(([path]) => path === "lib/app/router.dart");
+        if (!router) throw new Error("router.dart was not returned");
+        input.workspace.set("lib/app/router.dart", router[1]);
+      } else {
+        if (!dart.includes("appRouterProvider")) {
+          throw new Error("router.dart was not returned");
+        }
+        input.workspace.set("lib/app/router.dart", dart);
+      }
       return {
         done: false,
         nextStep: qaStep,
@@ -199,7 +228,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
           },
         ],
         input.fetchImpl,
-        3000,
+        8000,
       );
       addUsage(response.usage);
       const payload = parseFilePayload(response.content);

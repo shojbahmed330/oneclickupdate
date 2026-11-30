@@ -111,6 +111,14 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
         file: path,
       });
     }
+    if (/\.valueOrNull\b/.test(content)) {
+      issues.push({
+        severity: "error",
+        code: "forbidden_api",
+        message: "Riverpod 3 has no AsyncValue.valueOrNull; use .value or .when",
+        file: path,
+      });
+    }
     if (SECRET_PATTERNS.some((pattern) => pattern.test(content))) {
       issues.push({
         severity: "error",

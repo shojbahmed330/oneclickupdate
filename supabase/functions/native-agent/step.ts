@@ -330,41 +330,58 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
 }
 
 export async function runRepairStep(input: StepInput): Promise<StepResult> {
-  const models = requireModelConfig();
   let tokens = input.tokens;
   let cost = input.cost;
 
-  if (input.step === 0) {
+  const raw = JSON.stringify(input.errors ?? []);
+  const files = [...new Set(
+    [...raw.matchAll(/lib\/[A-Za-z0-9_\/.\-]+\.dart/g)].map((match) => match[0]),
+  )];
+
+  if (files.length === 0) {
+    return {
+      done: false,
+      nextStep: 0,
+      wrote: false,
+      tokens,
+      cost,
+      error: "No Dart file paths were found in the build errors.",
+      fatal: true,
+    };
+  }
+
+  if (input.step < files.length) {
+    const file = files[input.step];
+    const models = requireModelConfig();
     try {
       const response = await callDirect(
         models.fallback || models.primary,
         [
-          { role: "system", content: system(input) },
+          { role: "system", content: system(input, "text") },
           {
             role: "user",
             content:
               "The native build failed. Errors:\n" +
-              JSON.stringify(input.errors ?? [], null, 2).slice(0, 8000) +
-              "\nFix the project. Return only the files that must change as JSON " +
-              '{"files":{"relative/path":"complete file content"}}.',
+              raw.slice(0, 6000) +
+              `\n\nRewrite ONLY ${file} so it fixes the errors in that file. ` +
+              "Keep every other file unchanged. Return raw Dart only, no markdown.",
           },
         ],
         input.fetchImpl,
         8000,
+        "text",
       );
       tokens += Number(response.usage?.total_tokens ?? 0) || 0;
       const stepCost = Number(response.usage?.cost ?? 0);
       if (Number.isFinite(stepCost)) cost += stepCost;
-      const payload = parseFilePayload(response.content);
-      for (const [path, body] of payload.files) {
-        assertWritablePath(path);
-        input.workspace.set(path, body);
-      }
-      return { done: false, nextStep: 1, wrote: true, tokens, cost };
+      const dart = cleanDart(response.content);
+      if (!dart.includes("class ")) throw new Error("no Dart class returned");
+      input.workspace.set(file, dart);
+      return { done: false, nextStep: input.step + 1, wrote: true, tokens, cost };
     } catch (error) {
       return {
         done: false,
-        nextStep: 0,
+        nextStep: input.step,
         wrote: false,
         tokens,
         cost,

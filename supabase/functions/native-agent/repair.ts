@@ -110,6 +110,7 @@ export async function repairRun(admin: any, runId: string): Promise<RepairDecisi
           user_id: run.user_id,
           agent_url: `${supabaseUrl}/functions/v1/native-agent`,
           repair: "true",
+          attempt: String(nextAttempt),
         },
       }),
     },

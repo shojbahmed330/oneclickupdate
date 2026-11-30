@@ -18,6 +18,9 @@ on:
       repair:
         required: false
         default: "false"
+      attempt:
+        required: false
+        default: "1"
 
 permissions:
   contents: read
@@ -33,6 +36,7 @@ jobs:
       AGENT_URL: ${{ inputs.agent_url }}
       INTERNAL_SECRET: ${{ secrets.NATIVE_INTERNAL_SECRET }}
       REPAIR: ${{ inputs.repair }}
+      ATTEMPT: ${{ inputs.attempt }}
 
     steps:
       - name: Generate app step by step
@@ -55,7 +59,7 @@ jobs:
               curl -fsS -X POST "$SUPABASE_URL/functions/v1/trigger-native-build" \
                 -H "content-type: application/json" \
                 -H "x-native-internal-secret: $INTERNAL_SECRET" \
-                -d "{\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\",\"runId\":\"$RUN_ID\",\"attempt\":1}"
+                -d "{\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\",\"runId\":\"$RUN_ID\",\"attempt\":$ATTEMPT}"
               exit 0
             fi
 

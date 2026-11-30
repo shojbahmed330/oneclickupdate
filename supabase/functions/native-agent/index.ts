@@ -123,7 +123,15 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
     if (mode === "fail") {
       const message = String(body.error ?? "Native generation failed").slice(0, 2000);
-      await failRun(admin, runId, message);
+      // Keep the build errors that started a repair so a retry can reuse them.
+      const previous = Array.isArray(run.error) ? run.error : [];
+      const known = previous.some((item: any) => String(item?.message ?? "") === message);
+      const merged = known ? previous : [...previous, { stage: "generating", message }];
+      await updateRun(admin, runId, {
+        status: "failed",
+        error: merged.slice(-50),
+        finished_at: new Date().toISOString(),
+      });
       await addChatMessage(admin, {
         projectId,
         userId,
@@ -200,7 +208,9 @@ Deno.serve(withSentry("native-agent", async (req) => {
     const totalSteps = repair ? 2 : spec.screens.length + 5;
     const patch: Record<string, unknown> = {
       generation_step: result.nextStep,
-      stage: `gen:${Math.min(result.nextStep + 1, totalSteps)}/${totalSteps}`,
+      stage: repair
+        ? `repair:${result.nextStep + 1}`
+        : `gen:${Math.min(result.nextStep + 1, totalSteps)}/${totalSteps}`,
       tokens: result.tokens,
       cost_estimate: Number(result.cost.toFixed(6)),
       status: "generating",

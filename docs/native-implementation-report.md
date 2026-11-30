@@ -152,6 +152,26 @@ should complete the loop.
 
 Build repo: `9e8b39f` feat: add Flutter native build workflow and pinned base.
 
+## Update — live runs after funding the model
+
+- Replaced `OPENROUTER_API_KEY` with a key from the funded account ($5). The
+  402 error is gone; `deepseek/deepseek-v4.1-flash-1017` returns specs and code.
+- Fixed the GitHub workflow: removed the obsolete
+  `android-actions/setup-android@v3` step (2026 runners no longer ship the
+  `tools` package) and fixed the failure-log shell quoting. The workflow now
+  passes checkout, file apply, identity, pub get, codegen and analyze.
+- Replaced the expired `GITHUB_BUILD_PAT` with the GitHub CLI OAuth token
+  (repo + workflow scopes) so dispatch works. Rotate this to a dedicated
+  fine-grained PAT when convenient.
+- Generation now runs in an `EdgeRuntime.waitUntil` background task so the
+  150s request limit cannot cut it off; the UI returns after spec compile and
+  polls the run. Generation is split into one small call per screen plus one
+  router call.
+- Open issue: the background model call can hang past the intended timeout,
+  leaving a run in `generating`. The next fix is a stale-run watchdog and a
+  hard per-call abort, then a clean acceptance run.
+- Live debugging consumed roughly 255K tokens (~$0.08) on the OpenRouter key.
+
 ## Next steps for the owner
 
 1. **Top up OpenRouter credits** (or swap `OPENROUTER_API_KEY` to a funded key),

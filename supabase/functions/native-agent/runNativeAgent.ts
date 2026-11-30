@@ -1,0 +1,276 @@
+// The native agent loop. One model call per step; tool calls mutate an
+// in-memory workspace that is persisted to project_files after every batch.
+
+import type { AppSpec } from "../_shared/nativeTypes.ts";
+import { requireModelConfig } from "./models.ts";
+import {
+  chargeRun,
+  loadProjectFiles,
+  saveProjectFiles,
+  seedBaseFiles,
+  updateRun,
+} from "./persist.ts";
+import {
+  buildFlutterSystemPrompt,
+  buildGenerationUserPrompt,
+  buildRepairUserPrompt,
+} from "./prompts/flutter.ts";
+import { executeTool, TOOL_DEFINITIONS, type ToolContext } from "./tools/index.ts";
+import { saveCheckpoint } from "./tools/checkpoint.ts";
+import { describeQaErrors, validateNativeProject } from "./qa.ts";
+
+export type AgentEvent = { type: string } & Record<string, unknown>;
+
+export type RunNativeAgentInput = {
+  admin: any;
+  projectId: string;
+  userId: string;
+  runId: string;
+  attempt: number;
+  mode: "generate" | "repair";
+  prompt: string;
+  spec: AppSpec;
+  errors?: unknown;
+  maxSteps?: number;
+  fetchImpl?: typeof fetch;
+};
+
+const MAX_STEPS = 28;
+const TOOL_OUTPUT_LIMIT = 12000;
+
+async function callModel(
+  model: string,
+  messages: Array<Record<string, unknown>>,
+  fetchImpl: typeof fetch,
+): Promise<{ message: any; usage: Record<string, unknown> }> {
+  const apiKey = Deno.env.get("OPENROUTER_API_KEY");
+  if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
+
+  const response = await fetchImpl("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+      "HTTP-Referer": "https://oneclickupdate.vercel.app",
+      "X-Title": "OneClick Native Agent",
+    },
+    body: JSON.stringify({
+      model,
+      messages,
+      tools: TOOL_DEFINITIONS,
+      tool_choice: "auto",
+      temperature: 0.2,
+      max_tokens: 8000,
+    }),
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`OpenRouter ${response.status}: ${text.slice(0, 400)}`);
+  }
+  const data = await response.json();
+  const message = data?.choices?.[0]?.message;
+  if (!message) throw new Error("OpenRouter returned no message");
+  return {
+    message,
+    usage: (data?.usage ?? {}) as Record<string, unknown>,
+  };
+}
+
+export async function* runNativeAgent(
+  input: RunNativeAgentInput,
+): AsyncGenerator<AgentEvent> {
+  const models = requireModelConfig();
+  const fetchImpl = input.fetchImpl ?? fetch;
+
+  const workspace = await loadProjectFiles(input.admin, input.projectId);
+  if (input.mode === "generate" && workspace.size === 0) {
+    seedBaseFiles(workspace);
+    await saveProjectFiles(input.admin, input.projectId, input.userId, workspace);
+    yield { type: "base-seeded", files: workspace.size };
+  }
+  if (workspace.size === 0) {
+    throw new Error("Project workspace is empty; generate the app first.");
+  }
+
+  const checkpointId = await saveCheckpoint(
+    input.admin,
+    {
+      runId: input.runId,
+      projectId: input.projectId,
+      userId: input.userId,
+      attempt: input.attempt,
+    },
+    workspace,
+  );
+  yield { type: "checkpoint", checkpointId };
+
+  const toolContext: ToolContext = {
+    admin: input.admin,
+    workspace,
+    projectId: input.projectId,
+    userId: input.userId,
+    runId: input.runId,
+    attempt: input.attempt,
+  };
+
+  const messages: Array<Record<string, unknown>> = [
+    {
+      role: "system",
+      content: buildFlutterSystemPrompt({
+        mode: input.mode,
+        spec: input.spec,
+        files: [...workspace.keys()].sort(),
+        errors: input.errors,
+      }),
+    },
+    {
+      role: "user",
+      content: input.mode === "generate"
+        ? buildGenerationUserPrompt(input.prompt)
+        : buildRepairUserPrompt(input.errors),
+    },
+  ];
+
+  const maxSteps = Math.min(input.maxSteps ?? MAX_STEPS, MAX_STEPS);
+  let summary = "";
+  let wroteFiles = false;
+  let completed = false;
+  let qaRounds = 0;
+  let qaFailure = "";
+  let totalTokens = 0;
+  let totalCost = 0;
+
+  for (let step = 1; step <= maxSteps; step += 1) {
+    yield { type: "step", step, maxSteps };
+
+    let result: { message: any; usage: Record<string, unknown> };
+    try {
+      result = await callModel(models.primary, messages, fetchImpl);
+    } catch (primaryError) {
+      if (!models.fallback) throw primaryError;
+      result = await callModel(models.fallback, messages, fetchImpl);
+    }
+
+    totalTokens += Number(result.usage?.total_tokens ?? 0) || 0;
+    const stepCost = Number(result.usage?.cost ?? 0);
+    if (Number.isFinite(stepCost)) totalCost += stepCost;
+
+    const message = result.message;
+
+    const content = String(message?.content ?? "");
+    const toolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+
+    if (toolCalls.length === 0) {
+      if (content) {
+        summary = content;
+        yield { type: "text-delta", delta: content };
+      }
+      completed = wroteFiles;
+      break;
+    }
+
+    messages.push({
+      role: "assistant",
+      content: content || null,
+      tool_calls: toolCalls,
+    });
+
+    let finished = false;
+    for (const call of toolCalls) {
+      const name = String(call?.function?.name ?? "");
+      let args: Record<string, unknown> = {};
+      try {
+        args = JSON.parse(call?.function?.arguments || "{}");
+      } catch {
+        args = {};
+      }
+
+      yield {
+        type: "tool-input",
+        toolCallId: call?.id,
+        toolName: name,
+        input: args,
+      };
+
+      let output: Record<string, unknown>;
+      try {
+        output = await executeTool(name, args, toolContext);
+        if (["write_file", "edit_file", "multi_edit", "delete_file"].includes(name)) {
+          wroteFiles = true;
+        }
+      } catch (error) {
+        output = {
+          error: error instanceof Error ? error.message : String(error),
+        };
+      }
+
+      yield {
+        type: "tool-output",
+        toolCallId: call?.id,
+        toolName: name,
+        output,
+      };
+
+      messages.push({
+        role: "tool",
+        tool_call_id: call?.id,
+        content: JSON.stringify(output).slice(0, TOOL_OUTPUT_LIMIT),
+      });
+
+      if (output.done === true) {
+        const qa = validateNativeProject(workspace);
+        yield { type: "qa", ok: qa.ok, issues: qa.issues };
+        summary = String(output.summary ?? "");
+
+        if (qa.ok) {
+          finished = true;
+          completed = true;
+        } else if (qaRounds < 1) {
+          qaRounds += 1;
+          messages.push({
+            role: "user",
+            content:
+              `The QA gate rejected the project:\n${describeQaErrors(qa)}\n` +
+              "Fix these errors, then call done_native again.",
+          });
+          finished = false;
+        } else {
+          qaFailure = describeQaErrors(qa);
+          finished = true;
+          completed = false;
+        }
+        break;
+      }
+    }
+
+    await saveProjectFiles(input.admin, input.projectId, input.userId, workspace);
+    yield { type: "files-saved", files: workspace.size };
+
+    if (finished) break;
+  }
+
+  if (!completed) {
+    throw new Error(
+      qaFailure
+        ? `QA gate failed:\n${qaFailure}`
+        : "Agent stopped before done_native; nothing was finished.",
+    );
+  }
+
+  await updateRun(
+    input.admin,
+    input.runId,
+    {
+      ...(input.mode === "generate"
+        ? { status: "generating", stage: "generated" }
+        : { stage: "repair_done" }),
+      tokens: totalTokens,
+      cost_estimate: Number(totalCost.toFixed(6)),
+    },
+  );
+  await saveProjectFiles(input.admin, input.projectId, input.userId, workspace);
+  await chargeRun(input.admin, input.userId);
+
+  yield { type: "done", summary, files: workspace.size };
+}

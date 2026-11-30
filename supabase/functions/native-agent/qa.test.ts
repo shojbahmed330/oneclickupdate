@@ -1,0 +1,78 @@
+import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
+
+import { validateNativeProject, type QaResult } from "./qa.ts";
+
+function workspace(overrides: Record<string, string> = {}): Map<string, string> {
+  return new Map<string, string>([
+    ["pubspec.yaml", "name: oneclick_app\n"],
+    ["lib/main.dart", "void main() {}\n"],
+    ["lib/app/app.dart", "class OneClickApp {}\n"],
+    ["lib/app/router.dart", "final appRouter = null;\n"],
+    ["lib/core/storage/local_db.dart", "class LocalDb {}\n"],
+    [
+      "lib/core/i18n.dart",
+      `static const Map<String, String> _en = {'home.title': 'Home'};
+static const Map<String, String> _bn = {'home.title': 'হোম'};`,
+    ],
+    ["lib/features/home/home_screen.dart", "class HomeScreen {}\n"],
+    ...Object.entries(overrides),
+  ]);
+}
+
+const codes = (result: QaResult) => result.issues.map((issue) => issue.code);
+
+Deno.test("a complete local-first project passes the QA gate", () => {
+  const result = validateNativeProject(workspace());
+  assertEquals(result.ok, true);
+  assertEquals(result.issues.filter((issue) => issue.severity === "error").length, 0);
+});
+
+Deno.test("missing router and main are errors", () => {
+  const files = workspace();
+  files.delete("lib/app/router.dart");
+  files.delete("lib/main.dart");
+
+  const result = validateNativeProject(files);
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("missing_file"), true);
+});
+
+Deno.test("SharedPreferences for user data is rejected", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "import 'package:shared_preferences/shared_preferences.dart';\nclass HomeScreen {}\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("forbidden_api"), true);
+});
+
+Deno.test("hardcoded API keys are rejected", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "const key = 'AIzaSyD-very-secret-value';\nclass HomeScreen {}\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("hardcoded_secret"), true);
+});
+
+Deno.test("i18n maps must contain the same keys", () => {
+  const result = validateNativeProject(workspace({
+    "lib/core/i18n.dart":
+      `static const Map<String, String> _en = {'a': 'A', 'b': 'B'};
+static const Map<String, String> _bn = {'a': 'ক'};`,
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("i18n_mismatch"), true);
+});
+
+Deno.test("generated .g.dart files in the workspace are errors", () => {
+  const result = validateNativeProject(workspace({
+    "lib/core/storage/local_db.g.dart": "// generated\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("generated_file"), true);
+});

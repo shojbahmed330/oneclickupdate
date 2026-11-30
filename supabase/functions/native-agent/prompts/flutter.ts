@@ -1,0 +1,83 @@
+// Generation and repair prompts for the native Flutter agent. The base
+// architecture is pinned; the model edits it instead of re-scaffolding.
+
+import type { AppSpec } from "../../_shared/nativeTypes.ts";
+
+export type PromptInput = {
+  mode: "generate" | "repair";
+  spec: AppSpec;
+  files: string[];
+  errors?: unknown;
+};
+
+const BASE_CONTRACT = `Pinned Flutter base (do not re-scaffold):
+- lib/main.dart installs error handlers and runs OneClickApp.
+- lib/app/app.dart owns MaterialApp.router, ProviderScope, theme and locales.
+- lib/app/router.dart exports appRouter; add one GoRoute per screen there.
+- lib/app/theme.dart exports kSeedColor and buildLightTheme/buildDarkTheme.
+- lib/core/i18n.dart: AppLocalizations.of(context).t('key'), with _en and _bn maps.
+- lib/core/storage/local_db.dart: Drift LocalDb + AppSettings table. Add tables and list them in @DriftDatabase(tables: [...]).
+- lib/core/widgets/app_scaffold.dart: shared Scaffold shell.
+- lib/features/home/home_screen.dart: first screen.
+
+Hard rules:
+- Complete, compiling Dart with null safety. No TODO placeholders.
+- go_router for navigation; every screen has a route.
+- Riverpod for state (ConsumerWidget / Provider).
+- Local-first user data in Drift. Never SharedPreferences for user data.
+- Material 3, Theme.of(context), SafeArea, scrollable bodies, no overflow.
+- Every visible string exists in both _en and _bn.
+- Never write .g.dart files; CI runs build_runner.
+- Never edit android/, pubspec.yaml, .github/ or generated files.
+- No new dependencies. No analytics, ads or tracking.
+- Secrets are names only, requested with request_secret.`;
+
+const GENERATION_RULES = `Build the app described by the spec. Order:
+1. list_dir / read router.dart, i18n.dart, local_db.dart, home_screen.dart.
+2. Add Drift tables for the spec data models (local storage).
+3. Write one feature folder per screen under lib/features/<feature>/.
+4. Update lib/app/router.dart with the routes.
+5. Add every label to lib/core/i18n.dart (_en and _bn).
+6. Wire real state with Riverpod; seed demo data only when it helps.
+7. Call done_native with a one-line summary when the app is complete.`;
+
+const REPAIR_RULES = `Repair a failed cloud build with the smallest correct change.
+1. Read the error stages and the files they mention.
+2. read_file before editing; fix the root cause, not the symptom.
+3. Do not rewrite unrelated screens.
+4. Call done_native when every error is addressed.`;
+
+export function buildFlutterSystemPrompt(input: PromptInput): string {
+  const files = input.files.slice(0, 200).join("\n");
+  return `You are OneClick Studio's native Flutter engineer.
+
+${BASE_CONTRACT}
+
+Current workspace files:
+${files}
+
+Spec:
+${JSON.stringify(input.spec, null, 2)}
+
+Mode: ${input.mode}
+
+${input.mode === "generate" ? GENERATION_RULES : REPAIR_RULES}`;
+}
+
+export function buildGenerationUserPrompt(prompt: string): string {
+  return `User request:
+"""
+${prompt.slice(0, 4000)}
+"""
+
+Implement it now in the pinned base.`;
+}
+
+export function buildRepairUserPrompt(errors: unknown): string {
+  return `The cloud build failed. Errors:
+"""
+${JSON.stringify(errors ?? [], null, 2).slice(0, 8000)}
+"""
+
+Fix the project, then call done_native.`;
+}

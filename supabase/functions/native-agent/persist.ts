@@ -1,0 +1,163 @@
+// Persistence for native runs: project_files snapshots, app specs, run rows
+// and a best-effort credit debit.
+
+import { NATIVE_BASE_FILES } from "../_shared/nativeBase.ts";
+import type { Workspace } from "./tools/fs.ts";
+
+const CHUNK = 100;
+
+export async function loadProjectFiles(
+  admin: any,
+  projectId: string,
+): Promise<Workspace> {
+  const { data, error } = await admin
+    .from("project_files")
+    .select("path, content")
+    .eq("project_id", projectId);
+  if (error) throw new Error(`could not load project files: ${error.message}`);
+
+  const workspace: Workspace = new Map();
+  for (const row of data ?? []) {
+    workspace.set(String(row.path), String(row.content ?? ""));
+  }
+  return workspace;
+}
+
+/** Seeds the pinned base on the first native run so the agent edits real files. */
+export function seedBaseFiles(workspace: Workspace): boolean {
+  if (workspace.size > 0) return false;
+  for (const [path, content] of Object.entries(NATIVE_BASE_FILES)) {
+    workspace.set(path, content);
+  }
+  return true;
+}
+
+export async function saveProjectFiles(
+  admin: any,
+  projectId: string,
+  userId: string,
+  workspace: Workspace,
+): Promise<number> {
+  const { data: existing, error: loadError } = await admin
+    .from("project_files")
+    .select("path")
+    .eq("project_id", projectId);
+  if (loadError) throw new Error(`could not list project files: ${loadError.message}`);
+
+  const stale = (existing ?? [])
+    .map((row: any) => String(row.path))
+    .filter((path: string) => !workspace.has(path));
+  for (let i = 0; i < stale.length; i += CHUNK) {
+    await admin
+      .from("project_files")
+      .delete()
+      .eq("project_id", projectId)
+      .in("path", stale.slice(i, i + CHUNK));
+  }
+
+  const rows = [...workspace.entries()].map(([path, content]) => ({
+    project_id: projectId,
+    user_id: userId,
+    path,
+    content,
+  }));
+  for (let i = 0; i < rows.length; i += CHUNK) {
+    const { error } = await admin
+      .from("project_files")
+      .upsert(rows.slice(i, i + CHUNK), { onConflict: "project_id,path" });
+    if (error) throw new Error(`could not save project files: ${error.message}`);
+  }
+  return rows.length;
+}
+
+export async function saveAppSpec(
+  admin: any,
+  projectId: string,
+  userId: string,
+  spec: Record<string, unknown>,
+  language: string,
+): Promise<string> {
+  const { data, error } = await admin
+    .from("app_specs")
+    .upsert({
+      project_id: projectId,
+      user_id: userId,
+      spec,
+      language,
+      status: "ready",
+    }, { onConflict: "project_id" })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(`could not save app spec: ${error?.message}`);
+  return data.id as string;
+}
+
+export async function createNativeRun(
+  admin: any,
+  input: {
+    projectId: string;
+    userId: string;
+    prompt: string;
+    model: string;
+    specId?: string | null;
+    stage?: string;
+  },
+): Promise<string> {
+  const { data, error } = await admin
+    .from("native_runs")
+    .insert({
+      project_id: input.projectId,
+      user_id: input.userId,
+      spec_id: input.specId ?? null,
+      status: "spec",
+      stage: input.stage ?? "spec",
+      attempt: 1,
+      max_attempts: 10,
+      prompt: input.prompt.slice(0, 8000),
+      model: input.model,
+      started_at: new Date().toISOString(),
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(`could not create native run: ${error?.message}`);
+  return data.id as string;
+}
+
+export async function updateRun(
+  admin: any,
+  runId: string,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  await admin.from("native_runs").update(patch).eq("id", runId);
+}
+
+export async function failRun(
+  admin: any,
+  runId: string,
+  message: string,
+): Promise<void> {
+  await updateRun(admin, runId, {
+    status: "failed",
+    error: [{ stage: "generating", message }],
+    finished_at: new Date().toISOString(),
+  });
+}
+
+/** Best-effort debit; never blocks a run on a missing credits row. */
+export async function chargeRun(admin: any, userId: string): Promise<void> {
+  try {
+    const { data } = await admin
+      .from("user_credits")
+      .select("balance")
+      .eq("user_id", userId)
+      .maybeSingle();
+    const balance = Number(data?.balance ?? 0);
+    if (balance <= 0) return;
+    await admin
+      .from("user_credits")
+      .update({ balance: balance - 1, updated_at: new Date().toISOString() })
+      .eq("user_id", userId);
+  } catch (error) {
+    console.warn("credit debit skipped", error);
+  }
+}

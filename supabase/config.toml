@@ -24,3 +24,15 @@ verify_jwt = false
 
 [functions.nowpayments-webhook]
 verify_jwt = false
+
+[functions.native-build-files]
+verify_jwt = false
+
+[functions.native-build-webhook]
+verify_jwt = false
+
+[functions.native-build-upload]
+verify_jwt = false
+
+[functions.native-agent]
+verify_jwt = false

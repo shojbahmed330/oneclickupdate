@@ -1,15 +1,11 @@
-// Direct file generation for the native agent. DeepSeek's tool-calling loop
-// proved unreliable (it kept replying with prose), so generation asks for one
-// JSON object of complete files. The tool loop remains the fallback.
+// Direct file generation for the native agent. One small call per screen and
+// one router call, so every request finishes inside the Edge background
+// window. The tool loop remains the fallback.
 
 import type { AppSpec } from "../_shared/nativeTypes.ts";
 import { requireModelConfig } from "./models.ts";
 import { describeQaErrors, validateNativeProject } from "./qa.ts";
-import {
-  buildFlutterSystemPrompt,
-  buildGenerationUserPrompt,
-  buildRepairUserPrompt,
-} from "./prompts/flutter.ts";
+import { buildFlutterSystemPrompt, buildRepairUserPrompt } from "./prompts/flutter.ts";
 import { assertWritablePath, type Workspace } from "./tools/fs.ts";
 
 export type DirectEvent = { type: string } & Record<string, unknown>;
@@ -31,19 +27,31 @@ type DirectInput = {
   fetchImpl: typeof fetch;
 };
 
+type WrittenScreen = {
+  path: string;
+  className: string;
+  route: string;
+  label: string;
+};
+
+const CALL_TIMEOUT_MS = 90_000;
 const JSON_RULE = `
 
 Return ONLY one JSON object:
 {"summary":"one line","files":{"relative/path":"complete file content"}}
-No markdown, no prose. Include every file the app needs: the router, i18n,
-local_db when tables changed, and every feature screen.
-Create or change at least one file under lib/features/. Returning the base
-shell unchanged is a failure.`;
+No markdown, no prose.`;
+
+function pascal(key: string): string {
+  return key.split(/[-_]/).map((part) =>
+    part.charAt(0).toUpperCase() + part.slice(1)
+  ).join("");
+}
 
 async function callDirect(
   model: string,
   messages: Array<{ role: string; content: string }>,
   fetchImpl: typeof fetch,
+  maxTokens: number,
 ): Promise<{ content: string; usage: Record<string, unknown> }> {
   const apiKey = Deno.env.get("OPENROUTER_API_KEY");
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
@@ -60,9 +68,10 @@ async function callDirect(
       model,
       messages,
       temperature: 0.2,
-      max_tokens: 12000,
+      max_tokens: maxTokens,
       response_format: { type: "json_object" },
     }),
+    signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   });
 
   if (!response.ok) {
@@ -97,99 +106,160 @@ function parseFilePayload(content: string): {
     if (body.length > 200000) throw new Error(`${path} is too large`);
     files.push([path, body]);
   }
-  if (files.length < 3) throw new Error("fewer than 3 files returned");
-
+  if (files.length === 0) throw new Error("no files returned");
   return { summary: String(parsed?.summary ?? ""), files };
+}
+
+function systemPrompt(input: DirectInput): string {
+  return buildFlutterSystemPrompt({
+    mode: input.mode,
+    spec: input.spec,
+    files: [...input.workspace.keys()].sort(),
+    shellFiles: input.shellFiles,
+    errors: input.errors,
+  }) + JSON_RULE;
 }
 
 export async function* tryDirectGeneration(
   input: DirectInput,
 ): AsyncGenerator<DirectEvent, DirectResult> {
   const models = requireModelConfig();
-  const messages: Array<{ role: string; content: string }> = [
-    {
-      role: "system",
-      content:
-        buildFlutterSystemPrompt({
-          mode: input.mode,
-          spec: input.spec,
-          files: [...input.workspace.keys()].sort(),
-          shellFiles: input.shellFiles,
-          errors: input.errors,
-        }) + JSON_RULE,
-    },
-    {
-      role: "user",
-      content: input.mode === "generate"
-        ? `${buildGenerationUserPrompt(input.prompt)}\nReturn the complete app as JSON now.`
-        : `${buildRepairUserPrompt(input.errors)}\nReturn the changed files as JSON.`,
-    },
-  ];
-
   let tokens = 0;
   let cost = 0;
-  let lastError = "";
+  let summary = "";
+  const written: WrittenScreen[] = [];
 
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    yield { type: "direct-attempt", attempt };
+  const addUsage = (usage: Record<string, unknown>) => {
+    tokens += Number(usage?.total_tokens ?? 0) || 0;
+    const stepCost = Number(usage?.cost ?? 0);
+    if (Number.isFinite(stepCost)) cost += stepCost;
+  };
+
+  if (input.mode === "repair") {
+    // Repair keeps the tool loop; small targeted fixes are handled below by QA.
+    return { ok: false, summary: "", tokens, cost };
+  }
+
+  for (let index = 0; index < input.spec.screens.length; index += 1) {
+    const screen = input.spec.screens[index];
+    const isHome = index === 0;
+    const slug = screen.key.replace(/-/g, "_");
+    const path = isHome
+      ? "lib/features/home/home_screen.dart"
+      : `lib/features/${slug}/${slug}_screen.dart`;
+    const className = isHome ? "HomeScreen" : `${pascal(screen.key)}Screen`;
+
+    yield { type: "direct-attempt", phase: screen.key, attempt: 1 };
     try {
-      const model = attempt === 1 ? models.primary : (models.fallback || models.primary);
-      const response = await callDirect(model, messages, input.fetchImpl);
-
-      tokens += Number(response.usage?.total_tokens ?? 0) || 0;
-      const stepCost = Number(response.usage?.cost ?? 0);
-      if (Number.isFinite(stepCost)) cost += stepCost;
-
+      const response = await callDirect(
+        models.primary,
+        [
+          { role: "system", content: systemPrompt(input) },
+          {
+            role: "user",
+            content:
+              `Write ONLY the file ${path}. Define class ${className} ` +
+              `(StatelessWidget or ConsumerWidget). It must compile.\n` +
+              `Screen: ${screen.label} — ${screen.purpose}. Route: ${screen.route}.\n` +
+              "Use AppScaffold from ../../core/widgets/app_scaffold.dart, Material 3, " +
+              "SafeArea/scrollable bodies. Do not use AppLocalizations keys; write the " +
+              "visible text directly from the spec. Use go_router for navigation if needed.\n" +
+              `Return {"files":{"${path}":"<complete Dart>"}}.`,
+          },
+        ],
+        input.fetchImpl,
+        2600,
+      );
+      addUsage(response.usage);
       const payload = parseFilePayload(response.content);
-      const pending: Array<[string, string]> = [];
-      let changed = 0;
-      let changedFeature = false;
+      if (payload.summary) summary = payload.summary;
 
-      for (const [path, body] of payload.files) {
-        assertWritablePath(path);
-        const previous = input.workspace.get(path);
-        if (previous !== body) {
-          changed += 1;
-          if (path.startsWith("lib/features/")) changedFeature = true;
-        }
-        pending.push([path, body]);
-      }
-
-      if (changed < 2) {
-        throw new Error("returned the shell unchanged; implement the spec screens");
-      }
-      if (!changedFeature) {
-        throw new Error("no feature screen was created or changed");
-      }
-
-      for (const [path, body] of pending) input.workspace.set(path, body);
-
-      yield {
-        type: "direct-files",
-        files: pending.map(([path]) => path),
-      };
-
-      const qa = validateNativeProject(input.workspace);
-      yield { type: "qa", ok: qa.ok, issues: qa.issues };
-      if (qa.ok) {
-        return { ok: true, summary: payload.summary, tokens, cost };
-      }
-
-      lastError = describeQaErrors(qa);
-      messages.push({ role: "assistant", content: response.content.slice(0, 4000) });
-      messages.push({
-        role: "user",
-        content: `The QA gate rejected those files:\n${lastError}\nReturn corrected complete files as JSON.`,
-      });
+      const entry = payload.files.find(([filePath]) => filePath.endsWith(".dart"));
+      if (!entry) throw new Error("no Dart file returned");
+      const [filePath, body] = entry;
+      if (input.workspace.get(filePath) === body) throw new Error("file unchanged");
+      input.workspace.set(filePath, body);
+      written.push({ path: filePath, className, route: screen.route, label: screen.label });
+      yield { type: "direct-files", phase: screen.key, files: [filePath] };
     } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
-      messages.push({
-        role: "user",
-        content: `Your previous JSON was invalid: ${lastError}\nReturn the complete corrected JSON.`,
-      });
+      yield {
+        type: "direct-failed",
+        phase: screen.key,
+        reason: error instanceof Error ? error.message : String(error),
+      };
     }
   }
 
-  yield { type: "direct-failed", reason: lastError };
-  return { ok: false, summary: "", tokens, cost };
+  if (written.length === 0) return { ok: false, summary, tokens, cost };
+
+  // One router call that imports only the screens actually written.
+  yield { type: "direct-attempt", phase: "router", attempt: 1 };
+  try {
+    const routes = written.map((screen) => {
+      const importPath = screen.path
+        .replace(/^lib\//, "../")
+        .replace(/\.dart$/, ".dart");
+      return `- ${screen.route} -> ${screen.className} from "${importPath}" (${screen.label})`;
+    }).join("\n");
+
+    const response = await callDirect(
+      models.primary,
+      [
+        { role: "system", content: systemPrompt(input) },
+        {
+          role: "user",
+          content:
+            "Rewrite lib/app/router.dart only. Keep the same appRouterProvider shape. " +
+            "Import flutter_riverpod and go_router. Routes:\n" + routes +
+            "\nReturn {\"files\":{\"lib/app/router.dart\":\"<complete Dart>\"}}.",
+        },
+      ],
+      input.fetchImpl,
+      2200,
+    );
+    addUsage(response.usage);
+    const payload = parseFilePayload(response.content);
+    const router = payload.files.find(([path]) => path === "lib/app/router.dart");
+    if (router) input.workspace.set("lib/app/router.dart", router[1]);
+    yield { type: "direct-files", phase: "router", files: ["lib/app/router.dart"] };
+  } catch (error) {
+    yield {
+      type: "direct-failed",
+      phase: "router",
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
+
+  const qa = validateNativeProject(input.workspace);
+  yield { type: "qa", ok: qa.ok, issues: qa.issues };
+  if (qa.ok) return { ok: true, summary, tokens, cost };
+
+  try {
+    const response = await callDirect(
+      models.fallback || models.primary,
+      [
+        { role: "system", content: systemPrompt(input) },
+        {
+          role: "user",
+          content: `The QA gate rejected the project:\n${describeQaErrors(qa)}\n` +
+            "Return only the files that fix these errors as JSON.",
+        },
+      ],
+      input.fetchImpl,
+      3000,
+    );
+    addUsage(response.usage);
+    const payload = parseFilePayload(response.content);
+    for (const [path, body] of payload.files) input.workspace.set(path, body);
+  } catch (error) {
+    yield {
+      type: "direct-failed",
+      phase: "qa",
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
+
+  const finalQa = validateNativeProject(input.workspace);
+  yield { type: "qa", ok: finalQa.ok, issues: finalQa.issues };
+  return { ok: finalQa.ok, summary, tokens, cost };
 }

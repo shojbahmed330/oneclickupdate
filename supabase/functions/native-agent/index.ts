@@ -288,7 +288,6 @@ Deno.serve(withSentry("native-agent", async (req) => {
               project_id: projectId,
               user_id: userId,
               agent_url: `${supabaseUrl}/functions/v1/native-agent`,
-              internal_secret: internalSecret,
             },
           }),
         },

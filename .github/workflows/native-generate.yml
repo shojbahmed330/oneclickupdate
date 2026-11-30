@@ -15,8 +15,6 @@ on:
         required: true
       agent_url:
         required: true
-      internal_secret:
-        required: true
 
 permissions:
   contents: read
@@ -30,7 +28,7 @@ jobs:
       PROJECT_ID: ${{ inputs.project_id }}
       USER_ID: ${{ inputs.user_id }}
       AGENT_URL: ${{ inputs.agent_url }}
-      INTERNAL_SECRET: ${{ inputs.internal_secret }}
+      INTERNAL_SECRET: ${{ secrets.NATIVE_INTERNAL_SECRET }}
 
     steps:
       - name: Generate app step by step

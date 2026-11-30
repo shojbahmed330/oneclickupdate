@@ -63,6 +63,11 @@ APK/timing fields; the agent writes token/cost fields.
 
 ## Release signing (not enabled in v1)
 
+v1 ships a **release-mode APK signed with the base's debug key**. It installs
+on arm64 phones but is not Play-ready. A universal debug APK is 162 MB and a
+universal release APK is 51.5 MB, both over the free 50 MB storage cap, so the
+workflow builds `flutter build apk --release --target-platform android-arm64`.
+
 `trigger-native-build` rejects `buildTarget` other than `apk-debug` with
 `release_signing_not_enabled`. The workflow has the same guard. To enable
 release later:

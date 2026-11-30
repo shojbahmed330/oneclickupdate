@@ -148,19 +148,21 @@ jobs:
           node ../scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
             step_done test "Widget tests passed"
 
-      - name: Build debug APK
+      - name: Build installable APK
         id: build
         working-directory: native/flutter_base
         run: |
           set -o pipefail
-          flutter build apk --debug | tee "$RUNNER_TEMP/build.log"
+          # Release-mode binary signed with the base's debug key: installable,
+          # under the free 50 MB storage cap, arm64 phones only. Not Play-ready.
+          flutter build apk --release --target-platform android-arm64 | tee "$RUNNER_TEMP/build.log"
           node ../scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
-            step_done build "Debug APK built"
+            step_done build "Installable APK built"
 
       - name: Upload APK
         id: upload
         run: |
-          APK_FILE="native/flutter_base/build/app/outputs/flutter-apk/app-debug.apk"
+          APK_FILE="native/flutter_base/build/app/outputs/flutter-apk/app-release.apk"
           APK_STORAGE_PATH=$(node native/scripts/upload_apk.mjs "$CALLBACK_URL" \
             "$BUILD_ID" "$BUILD_SECRET" "$APK_FILE")
           echo "apk_path=$APK_STORAGE_PATH" >> "$GITHUB_OUTPUT"
@@ -172,7 +174,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: native-apk-${{ inputs.build_id }}
-          path: native/flutter_base/build/app/outputs/flutter-apk/app-debug.apk
+          path: native/flutter_base/build/app/outputs/flutter-apk/app-release.apk
           retention-days: 7
 
       - name: Report build done

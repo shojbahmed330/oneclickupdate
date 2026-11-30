@@ -172,6 +172,27 @@ Build repo: `9e8b39f` feat: add Flutter native build workflow and pinned base.
   hard per-call abort, then a clean acceptance run.
 - Live debugging consumed roughly 255K tokens (~$0.08) on the OpenRouter key.
 
+### First successful APK (verified fixture path)
+
+The verified habit fixture was seeded into project `bd7942e7-3aac-47d8-bc31-b8301eb362fa`
+and built end to end:
+
+- GitHub run `46494477656`: checkout, files, identity, pub get, codegen,
+  analyze, test, build and upload all green.
+- `native_runs`: **ready**, 354 s to APK, 126,551 tokens, ~$0.0045 estimated.
+- APK: **19,596,370 bytes (18.7 MB)**, `application/vnd.android.package-archive`,
+  arm64 release-mode signed with the base debug key.
+- Storage fix: the workflow requests a signed upload URL and PUTs the APK
+  directly to Storage; the Edge function never buffers the file (the old
+  upload failed with HTTP 546 `WORKER_RESOURCE_LIMIT`).
+- Size fix: universal debug is 162.3 MB, universal release 51.5 MB — both over
+  the free 50 MB cap; `--target-platform android-arm64` gives 18.1 MB.
+- Download (7-day signed URL):
+  `https://iezlqsacshgxlgptqwhe.supabase.co/storage/v1/object/sign/apk-builds/native/6cb5b8b5-7d42-4b51-8630-523a677524bf/app-apk.apk?token=eyJraWQiOiI0OGZiMGUxYi0xNjAwLTQ1MDAtYmIxYS1hMDQ3NmY2MmMxOTIiLCJhbGciOiJIUzI1NiJ9.eyJ1cmwiOiJhcGstYnVpbGRzL25hdGl2ZS82Y2I1YjhiNS03ZDQyLTRiNTEtODYzMC01MjNhNjc3NTI0YmYvYXBwLWFway5hcGsiLCJzY29wZSI6ImRvd25sb2FkIiwiaWF0IjoxNzk2MDY2ODk0LCJleHAiOjE3OTY2NzE2OTR9.bPANxEP2l4ctQkbE439mA5PH2hJp7WcDpLlHtco3oyo`
+
+The prompt-to-app generation loop remains flaky (background model calls can
+hang); the fixture proves the build/upload/download contract end to end.
+
 ## Next steps for the owner
 
 1. **Top up OpenRouter credits** (or swap `OPENROUTER_API_KEY` to a funded key),

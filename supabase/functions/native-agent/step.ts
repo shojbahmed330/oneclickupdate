@@ -277,37 +277,45 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     const qa = validateNativeProject(input.workspace);
     const dbError = qa.ok ? persistenceError(input) : null;
     const reason = dbError ?? describeQaErrors(qa);
-    try {
-      const response = await callDirect(
-        models.fallback || models.primary,
-        [
-          { role: "system", content: system(input) },
-          {
-            role: "user",
-            content: `The QA gate rejected the project:\n${reason}\n` +
-              "Return only the files that fix these errors as JSON.",
-          },
-        ],
-        input.fetchImpl,
-        8000,
-      );
-      addUsage(response.usage);
-      const payload = parseFilePayload(response.content);
-      for (const [path, body] of payload.files) {
-        assertWritablePath(path);
-        input.workspace.set(path, body);
+    let lastError = "";
+    for (const model of [models.primary, models.fallback]) {
+      if (!model) continue;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await callDirect(
+            model,
+            [
+              { role: "system", content: system(input) },
+              {
+                role: "user",
+                content: `The QA gate rejected the project:\n${reason}\n` +
+                  "Return only the files that fix these errors as JSON. " +
+                  (attempt > 0 ? "The previous answer was not valid JSON; return one JSON object now." : ""),
+              },
+            ],
+            input.fetchImpl,
+            8000,
+          );
+          addUsage(response.usage);
+          const payload = parseFilePayload(response.content);
+          for (const [path, body] of payload.files) {
+            assertWritablePath(path);
+            input.workspace.set(path, body);
+          }
+          return { done: false, nextStep: finalQaStep, wrote: true, tokens, cost };
+        } catch (error) {
+          lastError = error instanceof Error ? error.message : String(error);
+        }
       }
-      return { done: false, nextStep: finalQaStep, wrote: true, tokens, cost };
-    } catch (error) {
-      return {
-        done: false,
-        nextStep: finalQaStep,
-        wrote: false,
-        tokens,
-        cost,
-        error: error instanceof Error ? error.message : String(error),
-      };
     }
+    return {
+      done: false,
+      nextStep: finalQaStep,
+      wrote: false,
+      tokens,
+      cost,
+      error: lastError || "no QA fix returned",
+    };
   }
 
   // n+4. Final QA.
@@ -334,9 +342,20 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
   let cost = input.cost;
 
   const raw = JSON.stringify(input.errors ?? []);
-  const files = [...new Set(
-    [...raw.matchAll(/lib\/[A-Za-z0-9_\/.\-]+\.dart/g)].map((match) => match[0]),
-  )].slice(0, 8);
+  const errorLines = raw
+    .split("\\n")
+    .filter((line) => line.includes("error") && /lib\/[A-Za-z0-9_\/.\-]+\.dart/.test(line))
+    .join("\n");
+  const listed = errorLines.length > 0 ? errorLines : raw;
+  const found = [...new Set(
+    [...listed.matchAll(/lib\/[A-Za-z0-9_\/.\-]+\.dart/g)].map((match) => match[0]),
+  )].filter((path) =>
+    !path.endsWith(".g.dart") &&
+    path !== "lib/main.dart" &&
+    path !== "lib/app/app.dart" &&
+    path !== "lib/app/router.dart"
+  );
+  const files = found.slice(0, 8);
 
   if (files.length === 0) {
     return {
@@ -360,12 +379,15 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
     };
     const payload = (content: string): string | null => {
       const dart = cleanDart(content);
-      if (dart.includes("class ")) return dart;
+      const isFile = (text: string) =>
+        text.length > 60 &&
+        (text.includes("class ") || /\b(import|library|part)\s+['"]/.test(text));
+      if (isFile(dart)) return dart;
       if (dart.startsWith("{")) {
         try {
           const parsed = parseFilePayload(dart);
           const entry = parsed.files.find(([path]) => path.endsWith(".dart"));
-          if (entry && entry[1].includes("class ")) return entry[1];
+          if (entry && isFile(entry[1])) return entry[1];
         } catch {
           // fall through to the retry below
         }

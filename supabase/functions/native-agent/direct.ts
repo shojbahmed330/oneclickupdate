@@ -25,6 +25,7 @@ type DirectInput = {
   errors?: unknown;
   shellFiles: Record<string, string>;
   fetchImpl: typeof fetch;
+  deadline: number;
 };
 
 type WrittenScreen = {
@@ -141,6 +142,7 @@ export async function* tryDirectGeneration(
   }
 
   for (let index = 0; index < input.spec.screens.length; index += 1) {
+    if (Date.now() > input.deadline) break;
     const screen = input.spec.screens[index];
     const isHome = index === 0;
     const slug = screen.key.replace(/-/g, "_");
@@ -193,7 +195,8 @@ export async function* tryDirectGeneration(
   if (written.length === 0) return { ok: false, summary, tokens, cost };
 
   // One router call that imports only the screens actually written.
-  yield { type: "direct-attempt", phase: "router", attempt: 1 };
+  if (Date.now() < input.deadline) {
+    yield { type: "direct-attempt", phase: "router", attempt: 1 };
   try {
     const routes = written.map((screen) => {
       const importPath = screen.path
@@ -228,6 +231,7 @@ export async function* tryDirectGeneration(
       phase: "router",
       reason: error instanceof Error ? error.message : String(error),
     };
+  }
   }
 
   const qa = validateNativeProject(input.workspace);

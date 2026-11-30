@@ -72,6 +72,7 @@ async function callModel(
       temperature: 0.2,
       max_tokens: 8000,
     }),
+    signal: AbortSignal.timeout(120_000),
   });
 
   if (!response.ok) {
@@ -127,6 +128,7 @@ export async function* runNativeAgent(
   const shellFiles = Object.fromEntries(
     SHELL_PATHS.map((path) => [path, workspace.get(path) ?? ""]),
   );
+  const deadline = Date.now() + 10 * 60_000;
 
   // Preferred path: one JSON file plan. The tool loop below is the fallback.
   const direct = yield* tryDirectGeneration({
@@ -137,6 +139,7 @@ export async function* runNativeAgent(
     errors: input.errors,
     shellFiles,
     fetchImpl,
+    deadline,
   });
   if (direct.ok) {
     await saveProjectFiles(input.admin, input.projectId, input.userId, workspace);
@@ -184,6 +187,9 @@ export async function* runNativeAgent(
   let textNudges = 0;
 
   for (let step = 1; step <= maxSteps; step += 1) {
+    if (Date.now() > deadline) {
+      throw new Error("Generation timed out after 10 minutes");
+    }
     yield { type: "step", step, maxSteps };
     let wroteThisStep = false;
 

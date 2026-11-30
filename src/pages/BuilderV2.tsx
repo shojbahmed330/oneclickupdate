@@ -21,6 +21,7 @@ import { DesignModePanel } from "@/components/agent/DesignModePanel";
 import { SecretRequestStack } from "@/components/agent/SecretRequestCard";
 import { ConnectorProposalStack } from "@/components/agent/ConnectorProposalCard";
 import { useDesignMode } from "@/hooks/useDesignMode";
+import { useIsNativeProject } from "@/hooks/useIsNativeProject";
 import { shouldOfferDesignPreview } from "@/lib/agent/detectAppIntent";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
@@ -115,6 +116,7 @@ const ProjectShell = ({
   const { onDeleteUser, onEditUser, onResendUser } = useChatMessageActions(projectId, chat);
   const keepalivePreviewUrl = useSandboxKeepalive(projectId);
   const design = useDesignMode(projectId);
+  const isNative = useIsNativeProject(projectId);
 
   // Helper: send raw text to the agent (used both directly and after design approval)
   const sendText = (text: string, images: { mediaType: string; url: string; filename?: string }[] = []) => {
@@ -174,26 +176,44 @@ const ProjectShell = ({
         onSkip={design.dismiss}
       />
       <div className="border-t border-border p-3 shrink-0 space-y-2" data-tour="chat-composer">
-        <ConnectorProposalStack projectId={projectId} />
-        <SecretRequestStack projectId={projectId} />
-        <AgentComposer
-          status={status}
-          onSend={(text, images) => {
-            // Auto-detect "new app" intent → divert to Design Mode for first turn.
-            // Images present, follow-up turns, or edit-style prompts go straight to the agent.
-            const userMsgCount = (messages ?? []).filter((m: any) => m.role === "user").length;
-            if (
-              images.length === 0 &&
-              design.state.status === "idle" &&
-              shouldOfferDesignPreview(text, userMsgCount)
-            ) {
-              design.generate(text);
-              return;
-            }
-            sendText(text, images);
-          }}
-          onStop={stop}
-        />
+        {isNative ? (
+          <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-2">
+            <p className="text-sm font-medium">Native Flutter project</p>
+            <p className="text-xs text-muted-foreground">
+              This app builds to an installable APK. Continue in the native builder so
+              every change runs through the Flutter pipeline.
+            </p>
+            <Link
+              to={`/native?project=${projectId}`}
+              className="inline-flex items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            >
+              Open native builder →
+            </Link>
+          </div>
+        ) : (
+          <>
+            <ConnectorProposalStack projectId={projectId} />
+            <SecretRequestStack projectId={projectId} />
+            <AgentComposer
+              status={status}
+              onSend={(text, images) => {
+                // Auto-detect "new app" intent → divert to Design Mode for first turn.
+                // Images present, follow-up turns, or edit-style prompts go straight to the agent.
+                const userMsgCount = (messages ?? []).filter((m: any) => m.role === "user").length;
+                if (
+                  images.length === 0 &&
+                  design.state.status === "idle" &&
+                  shouldOfferDesignPreview(text, userMsgCount)
+                ) {
+                  design.generate(text);
+                  return;
+                }
+                sendText(text, images);
+              }}
+              onStop={stop}
+            />
+          </>
+        )}
       </div>
     </div>
   );

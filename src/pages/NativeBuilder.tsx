@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Download, Loader2, Smartphone, Sparkles } from "lucide-react";
 
 import { useAuth } from "@/hooks/useAuth";
@@ -47,6 +47,8 @@ const PHASE_LABEL: Record<Phase, string> = {
 const NativeBuilder = () => {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const projectParam = searchParams.get("project");
 
   const [prompt, setPrompt] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -87,6 +89,18 @@ const NativeBuilder = () => {
           return;
         }
         if (
+          state.run &&
+          ["spec", "generating"].includes(state.run.status) &&
+          state.run.created_at
+        ) {
+          const started = Date.parse(state.run.created_at);
+          if (Number.isFinite(started) && Date.now() - started > 12 * 60_000) {
+            setError("Generation timed out. Please try again.");
+            setPhase("failed");
+            return;
+          }
+        }
+        if (
           state.run?.status === "building" ||
           state.run?.status === "repairing"
         ) {
@@ -120,7 +134,9 @@ const NativeBuilder = () => {
     let failed = false;
 
     try {
-      const project = await createProject(nameFromPrompt(clean), clean.slice(0, 200));
+      const project = projectParam
+        ? { id: projectParam }
+        : await createProject(nameFromPrompt(clean), clean.slice(0, 200));
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -181,6 +197,7 @@ const NativeBuilder = () => {
     setApkUrl(null);
     setError(null);
     setRepairing(false);
+    if (projectParam) navigate("/native");
   };
 
   if (loading) {
@@ -222,6 +239,11 @@ const NativeBuilder = () => {
               Describe it in English or Bangla. The builder writes the Flutter code,
               compiles an APK and repairs build errors automatically.
             </p>
+            {projectParam && (
+              <p className="mt-2 text-xs font-medium text-primary">
+                Continuing an existing native project.
+              </p>
+            )}
             <Textarea
               value={prompt}
               onChange={(event) => setPrompt(event.target.value)}

@@ -13,6 +13,7 @@ export type NativeRunRow = {
   status: string;
   stage: string;
   attempt: number;
+  created_at?: string;
   error: Array<{ stage?: string; message?: string }> | null;
 };
 

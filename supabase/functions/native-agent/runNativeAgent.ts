@@ -18,6 +18,7 @@ import {
 import { executeTool, TOOL_DEFINITIONS, type ToolContext } from "./tools/index.ts";
 import { saveCheckpoint } from "./tools/checkpoint.ts";
 import { describeQaErrors, validateNativeProject } from "./qa.ts";
+import { tryDirectGeneration } from "./direct.ts";
 
 export type AgentEvent = { type: string } & Record<string, unknown>;
 
@@ -49,6 +50,8 @@ async function callModel(
   model: string,
   messages: Array<Record<string, unknown>>,
   fetchImpl: typeof fetch,
+  tools: typeof TOOL_DEFINITIONS,
+  toolChoice: "auto" | "required",
 ): Promise<{ message: any; usage: Record<string, unknown> }> {
   const apiKey = Deno.env.get("OPENROUTER_API_KEY");
   if (!apiKey) throw new Error("OPENROUTER_API_KEY is not configured");
@@ -64,8 +67,8 @@ async function callModel(
     body: JSON.stringify({
       model,
       messages,
-      tools: TOOL_DEFINITIONS,
-      tool_choice: "auto",
+      tools,
+      tool_choice: toolChoice,
       temperature: 0.2,
       max_tokens: 8000,
     }),
@@ -121,6 +124,34 @@ export async function* runNativeAgent(
     attempt: input.attempt,
   };
 
+  const shellFiles = Object.fromEntries(
+    SHELL_PATHS.map((path) => [path, workspace.get(path) ?? ""]),
+  );
+
+  // Preferred path: one JSON file plan. The tool loop below is the fallback.
+  const direct = yield* tryDirectGeneration({
+    workspace,
+    mode: input.mode,
+    prompt: input.prompt,
+    spec: input.spec,
+    errors: input.errors,
+    shellFiles,
+    fetchImpl,
+  });
+  if (direct.ok) {
+    await saveProjectFiles(input.admin, input.projectId, input.userId, workspace);
+    await updateRun(input.admin, input.runId, {
+      ...(input.mode === "generate"
+        ? { status: "generating", stage: "generated" }
+        : { stage: "repair_done" }),
+      tokens: direct.tokens,
+      cost_estimate: Number(direct.cost.toFixed(6)),
+    });
+    await chargeRun(input.admin, input.userId);
+    yield { type: "done", summary: direct.summary, files: workspace.size };
+    return;
+  }
+
   const messages: Array<Record<string, unknown>> = [
     {
       role: "system",
@@ -128,9 +159,7 @@ export async function* runNativeAgent(
         mode: input.mode,
         spec: input.spec,
         files: [...workspace.keys()].sort(),
-        shellFiles: Object.fromEntries(
-          SHELL_PATHS.map((path) => [path, workspace.get(path) ?? ""]),
-        ),
+        shellFiles,
         errors: input.errors,
       }),
     },
@@ -159,11 +188,19 @@ export async function* runNativeAgent(
     let wroteThisStep = false;
 
     let result: { message: any; usage: Record<string, unknown> };
+    const allowReads = readCalls < 2;
+    const tools = wroteFiles
+      ? TOOL_DEFINITIONS
+      : TOOL_DEFINITIONS.filter((tool) =>
+        allowReads || !["read_file", "list_dir", "done_native"].includes(tool.function.name)
+      );
+    const toolChoice: "auto" | "required" = !wroteFiles && step >= 2 ? "required" : "auto";
+
     try {
-      result = await callModel(models.primary, messages, fetchImpl);
+      result = await callModel(models.primary, messages, fetchImpl, tools, toolChoice);
     } catch (primaryError) {
       if (!models.fallback) throw primaryError;
-      result = await callModel(models.fallback, messages, fetchImpl);
+      result = await callModel(models.fallback, messages, fetchImpl, tools, toolChoice);
     }
 
     totalTokens += Number(result.usage?.total_tokens ?? 0) || 0;
@@ -174,6 +211,16 @@ export async function* runNativeAgent(
 
     const content = String(message?.content ?? "");
     const toolCalls = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+    console.log(
+      "native-agent step",
+      step,
+      "wrote",
+      wroteFiles,
+      "tools",
+      toolCalls.map((call: any) => call?.function?.name).join(","),
+      "content",
+      content.slice(0, 160),
+    );
 
     if (toolCalls.length === 0) {
       if (content) {

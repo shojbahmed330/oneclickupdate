@@ -195,6 +195,16 @@ StudyHub was generated before the design system existed. One live edit
 
 No APK build was triggered by this edit.
 
+A second, deterministic theme edit (`runId a698af68-077c-4ad9-826c-48d6ccee66be`,
+no model call) proved that stale design-system files are refreshed too:
+
+- `lib/design_system/components/app_nav_bar.dart` now exists with `AppNavBar`;
+- `lib/app/theme.dart` keeps the design-system theme and the new seed
+  `#0E7490`;
+- `settings_screen.dart` still imports the design-system barrel.
+
+No APK build was triggered by either edit.
+
 ---
 
 ## 6. Checklist
@@ -218,7 +228,8 @@ No APK build was triggered by this edit.
 - [ ] Blueprint conformance/screenshot review
 - [ ] Regenerate ShopWave + StudyHub with the new base
 - [ ] Emulator runtime QA and flow tests
-- [x] Live edit upgraded StudyHub in place (28 DS files, theme, fonts)
+- [x] Live edit upgraded StudyHub in place (DS files, theme, fonts)
+- [x] Live theme edit refreshed stale DS files (AppNavBar) with no model call
 - [ ] One fresh live generation after deploy to prove end-to-end
 
 ## 7. Remaining in the phase

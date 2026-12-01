@@ -136,6 +136,25 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
   declarations are added to `pubspec.yaml`. Generated screens are never
   overwritten.
 
+### Blueprint catalog + contract conformance
+
+- `blueprints.ts` is the machine-readable catalog: six archetypes
+  (commerce, learning, booking, SaaS, finance, social), **15 screens each**,
+  with route, purpose, sections, states, actions and navigation.
+- The spec prompt's archetype lists are generated from this catalog instead of
+  being hand-written in two places.
+- Empty contract fields are filled from the matching blueprint screen; the
+  model's explicit fields always win.
+- Root route `/` now always owns `home_screen.dart`, even when onboarding or
+  login is the first spec screen; this prevents two screens writing the same
+  file.
+- Contract conformance QA (generation only, so old projects are not broken):
+  - **errors:** missing contract screen file, missing design-system import,
+    missing `AppScaffold`, dead `onPressed: () {}` / `onTap: () {}`;
+  - **warnings:** declared loading/empty/error state not using the shared
+    state widgets, and a contract navigation route missing from the screen
+    and router.
+
 ---
 
 ## 4. Verification (local)
@@ -147,7 +166,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | 320 dp / 2x text scale | no overflow exception |
 | Golden regeneration | 6 goldens generated and inspected (primitives, composites, commerce, learning, calculator) |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **70 passed, 0 failed** |
+| `deno test` (native-agent) | **79 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
@@ -318,7 +337,9 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Screen prompt requires the design system and contract actions
 - [x] QA blocks raw colours in screens; warns on raw text styles
 - [x] Existing projects upgraded in place (DS files, theme, fonts)
-- [x] Deno tests (70) + `tsc` + web tests (6) pass
+- [x] Machine-readable 6×15 blueprint catalog
+- [x] Contract conformance QA (structural errors, state/navigation warnings)
+- [x] Deno tests (79) + `tsc` + web tests (6) pass
 - [x] Project-wise screen sizing + deterministic utility scope guard
 - [x] i18n gate auto-repairs missing keys before QA/final QA
 - [x] Repair runs auto-rebuild the user-approved APK (bounded retries)
@@ -332,8 +353,9 @@ automatically before QA and before final QA, so they can no longer fail a run:
 
 ## 7. Remaining in the phase
 
-1. Blueprint conformance tests + screenshot review, and enforce sections/actions
-   more strongly than the current prompt/QA.
+1. ~~Blueprint catalog + contract conformance~~ done; still add screenshot
+   review and tighten state conformance from warnings to errors after a live
+   run.
 2. Regenerate ShopWave and StudyHub with the design system from scratch, then
    compare before/after screenshots.
 3. Runtime QA: emulator install, per-route screenshots, tap checks, overflow

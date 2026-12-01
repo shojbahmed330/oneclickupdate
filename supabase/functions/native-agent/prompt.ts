@@ -1,6 +1,8 @@
 // Prompt for the AppSpec compiler. The model returns JSON only; the parser in
 // spec.ts fills safe defaults and validates before anything is persisted.
 
+import { blueprintPrompt } from "./blueprints.ts";
+
 export const SPEC_SYSTEM_PROMPT = `You are the AppSpec compiler for OneClick Studio's native Flutter builder.
 
 Turn the user's app idea into ONE JSON object. Return JSON only, no markdown.
@@ -59,24 +61,7 @@ Rules:
   place; no filler screens.
 - Pick the closest archetype as a menu of useful screens, not a checklist.
   Use only the screens the idea needs:
-  commerce: onboarding, login, signup, home, categories, product list,
-    product detail, search, wishlist, cart, checkout, orders, order detail,
-    profile, settings.
-  learning: onboarding, login, signup, dashboard, courses, course detail,
-    lessons, lesson detail, quizzes, quiz detail, progress, assignments,
-    notifications, profile, settings.
-  booking: onboarding, login, signup, home, services, service detail, staff,
-    calendar, slot picker, booking form, confirmation, my bookings,
-    booking detail, profile, settings.
-  saas: onboarding, login, signup, dashboard, projects, project detail, tasks,
-    task detail, team, member detail, billing, invoices, notifications,
-    profile, settings.
-  finance: onboarding, login, signup, home, accounts, account detail,
-    transactions, transaction detail, budget, bills, reports, profile,
-    settings.
-  social: onboarding, login, signup, feed, post detail, create post, search,
-    notifications, chat list, chat, profile, edit profile, followers,
-    settings.
+${blueprintPrompt()}
   custom: borrow only the one or two screens the idea needs from the closest
   blueprint; do not copy the whole blueprint.
 - Every screen emits a contract: sections, data, states, actions, navigation

@@ -5,6 +5,7 @@
 import { z } from "https://esm.sh/zod@3.23.8";
 
 import type { AppSpec } from "../_shared/nativeTypes.ts";
+import { applyBlueprintDefaults } from "./blueprints.ts";
 import { requireModelConfig, type ModelConfig } from "./models.ts";
 import {
   buildSpecRetryPrompt,
@@ -324,6 +325,10 @@ export function parseSpecJson(raw: string, prompt: string): AppSpec {
     throw new Error("AppSpec must be a JSON object");
   }
   const spec = appSpecSchema.parse(withDefaults(parsed, prompt)) as AppSpec;
+  applyBlueprintDefaults(spec as unknown as {
+    archetype?: string;
+    screens: Array<Record<string, unknown>>;
+  });
   assertProjectScope(spec, prompt);
   return spec;
 }

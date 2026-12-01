@@ -15,6 +15,15 @@ export type QaResult = {
   issues: QaIssue[];
 };
 
+/** The subset of a screen contract that static QA can verify. */
+export type ScreenContract = {
+  key: string;
+  route?: string;
+  states?: string[];
+  actions?: string[];
+  navigation?: string[];
+};
+
 const REQUIRED_FILES = [
   "pubspec.yaml",
   "lib/main.dart",
@@ -33,7 +42,32 @@ const SECRET_PATTERNS = [
 
 
 
-export function validateNativeProject(files: Map<string, string>): QaResult {
+function contractPath(
+  contract: ScreenContract,
+  index: number,
+  contracts: ScreenContract[],
+): string {
+  const hasRoot = contracts.some((item) => item.route === "/");
+  const isHome = contract.route === "/" || (!hasRoot && index === 0);
+  if (isHome) return "lib/features/home/home_screen.dart";
+  const slug = contract.key.replace(/-/g, "_");
+  return `lib/features/${slug}/${slug}_screen.dart`;
+}
+
+function contractRoutes(contract: ScreenContract): string[] {
+  const routes = new Set<string>();
+  for (const route of contract.navigation ?? []) routes.add(route);
+  for (const action of contract.actions ?? []) {
+    const match = action.match(/->\s*(\/[^\s,]+)/);
+    if (match) routes.add(match[1]);
+  }
+  return [...routes].filter((route) => route !== "/");
+}
+
+export function validateNativeProject(
+  files: Map<string, string>,
+  contracts?: ScreenContract[],
+): QaResult {
   const issues: QaIssue[] = [];
 
   for (const path of REQUIRED_FILES) {
@@ -167,7 +201,7 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
           file: path,
         });
       }
-      if (!content.includes("design_system/design_system.dart")) {
+      if (!contracts?.length && !content.includes("design_system/design_system.dart")) {
         issues.push({
           severity: "warning",
           code: "ds_missing_import",
@@ -183,6 +217,95 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
         message: "TODO/FIXME placeholder left in the code",
         file: path,
       });
+    }
+  }
+
+  if (contracts?.length) {
+    const router = files.get("lib/app/router.dart") ?? "";
+    for (const [index, contract] of contracts.entries()) {
+      const path = contractPath(contract, index, contracts);
+      const content = files.get(path);
+      if (!content) {
+        issues.push({
+          severity: "error",
+          code: "contract_missing_screen",
+          message: `The screen contract "${contract.key}" has no file at ${path}`,
+          file: path,
+        });
+        continue;
+      }
+
+      if (
+        !content.includes("design_system/design_system.dart") &&
+        !content.includes("core/widgets/app_scaffold.dart")
+      ) {
+        issues.push({
+          severity: "error",
+          code: "ds_missing_import",
+          message: "Screens must import the design system",
+          file: path,
+        });
+      }
+      if (!content.includes("AppScaffold")) {
+        issues.push({
+          severity: "error",
+          code: "ds_missing_scaffold",
+          message: "Screens must use AppScaffold",
+          file: path,
+        });
+      }
+      if (
+        /onPressed:\s*\(\)\s*\{\s*\}/.test(content) ||
+        /onTap:\s*\(\)\s*\{\s*\}/.test(content)
+      ) {
+        issues.push({
+          severity: "error",
+          code: "dead_button",
+          message: "A button/tap has an empty callback; wire it to an action",
+          file: path,
+        });
+      }
+
+      const states = contract.states ?? [];
+      if (
+        states.includes("loading") &&
+        !/AppLoading|AppSkeleton|CircularProgressIndicator/.test(content)
+      ) {
+        issues.push({
+          severity: "warning",
+          code: "contract_state_loading",
+          message: "Contract declares a loading state but the screen has no loader",
+          file: path,
+        });
+      }
+      if (states.includes("empty") && !content.includes("AppEmptyState")) {
+        issues.push({
+          severity: "warning",
+          code: "contract_state_empty",
+          message: "Contract declares an empty state but the screen has no AppEmptyState",
+          file: path,
+        });
+      }
+      if (states.includes("error") && !content.includes("AppErrorState")) {
+        issues.push({
+          severity: "warning",
+          code: "contract_state_error",
+          message: "Contract declares an error state but the screen has no AppErrorState",
+          file: path,
+        });
+      }
+
+      for (const route of contractRoutes(contract)) {
+        const base = route.split(":")[0];
+        if (!content.includes(base) && !router.includes(base)) {
+          issues.push({
+            severity: "warning",
+            code: "contract_navigation",
+            message: `Contract route ${route} does not appear in the screen or router`,
+            file: path,
+          });
+        }
+      }
     }
   }
 

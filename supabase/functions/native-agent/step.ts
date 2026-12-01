@@ -89,7 +89,10 @@ function ensureDriftImport(content: string): string {
 
 function screenTarget(spec: AppSpec, index: number) {
   const screen = spec.screens[index];
-  const isHome = index === 0;
+  // The root route owns home_screen.dart even when onboarding/login comes
+  // first in the spec; otherwise two screens could write the same file.
+  const hasRoot = spec.screens.some((item) => item.route === "/");
+  const isHome = screen.route === "/" || (!hasRoot && index === 0);
   const slug = screen.key.replace(/-/g, "_");
   return {
     screen,
@@ -361,7 +364,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
   // n+2. QA.
   if (input.step === qaStep) {
     await repairI18n();
-    const qa = validateNativeProject(input.workspace);
+    const qa = validateNativeProject(input.workspace, input.spec.screens);
     const dbError = qa.ok ? persistenceError(input) : null;
     const ok = qa.ok && !dbError;
     return {
@@ -454,7 +457,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
   // n+4. Final QA.
   if (input.step === finalQaStep) {
     await repairI18n();
-    const qa = validateNativeProject(input.workspace);
+    const qa = validateNativeProject(input.workspace, input.spec.screens);
     const dbError = qa.ok ? persistenceError(input) : null;
     const ok = qa.ok && !dbError;
     return {

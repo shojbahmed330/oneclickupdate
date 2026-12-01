@@ -149,6 +149,93 @@ Deno.test("raw text styles and missing design-system import are warnings", () =>
   assertEquals(codes(result).includes("ds_missing_import"), true);
 });
 
+const HOME_CONTRACT = {
+  key: "home",
+  route: "/",
+  states: ["content"],
+  actions: ["Open cart -> /cart"],
+  navigation: ["/cart"],
+};
+
+const CART_CONTRACT = {
+  key: "cart",
+  route: "/cart",
+  states: ["loading", "empty", "error", "content"],
+  actions: ["Checkout -> /checkout"],
+  navigation: ["/checkout"],
+};
+
+function contractWorkspace(cartBody?: string): Map<string, string> {
+  return workspace({
+    "lib/features/home/home_screen.dart":
+      "import '../../design_system/design_system.dart';\n" +
+      "class HomeScreen { final shell = AppScaffold; void open() => '/cart'; }\n",
+    "lib/features/cart/cart_screen.dart": cartBody ??
+      "import '../../design_system/design_system.dart';\n" +
+      "class CartScreen {\n" +
+      "  final shell = AppScaffold;\n" +
+      "  final loading = AppLoading;\n" +
+      "  final empty = AppEmptyState;\n" +
+      "  final error = AppErrorState;\n" +
+      "  void checkout() => '/checkout';\n" +
+      "}\n",
+  });
+}
+
+Deno.test("a screen that implements its contract passes", () => {
+  const result = validateNativeProject(
+    contractWorkspace(),
+    [HOME_CONTRACT, CART_CONTRACT],
+  );
+
+  assertEquals(result.ok, true);
+  assertEquals(codes(result).includes("contract_missing_screen"), false);
+  assertEquals(codes(result).includes("ds_missing_scaffold"), false);
+});
+
+Deno.test("a missing contract screen file is an error", () => {
+  const files = contractWorkspace();
+  files.delete("lib/features/cart/cart_screen.dart");
+
+  const result = validateNativeProject(files, [HOME_CONTRACT, CART_CONTRACT]);
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("contract_missing_screen"), true);
+});
+
+Deno.test("raw Scaffold and dead buttons fail contract QA", () => {
+  const result = validateNativeProject(
+    contractWorkspace(
+      "import '../../design_system/design_system.dart';\n" +
+        "class CartScreen {\n" +
+        "  final button = TextButton(onPressed: () {}, child: Text('Checkout'));\n" +
+        "}\n",
+    ),
+    [HOME_CONTRACT, CART_CONTRACT],
+  );
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("ds_missing_scaffold"), true);
+  assertEquals(codes(result).includes("dead_button"), true);
+});
+
+Deno.test("missing declared states are warnings, not blockers", () => {
+  const result = validateNativeProject(
+    contractWorkspace(
+      "import '../../design_system/design_system.dart';\n" +
+        "class CartScreen {\n" +
+        "  final shell = AppScaffold;\n" +
+        "  void checkout() => '/checkout';\n" +
+        "}\n",
+    ),
+    [HOME_CONTRACT, CART_CONTRACT],
+  );
+
+  assertEquals(result.ok, true);
+  assertEquals(codes(result).includes("contract_state_empty"), true);
+  assertEquals(codes(result).includes("contract_state_error"), true);
+});
+
 Deno.test("the untouched base placeholder app is rejected", () => {
   const result = validateNativeProject(workspace({
     "lib/features/home/home_screen.dart":

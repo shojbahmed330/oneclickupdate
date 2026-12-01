@@ -223,6 +223,19 @@ Actual generated-screen goldens (in-memory Drift DB seeded with demo rows):
 These are rendered from the generated screen widgets, not design-system
 mocks. Phone/emulator runtime QA is still separate.
 
+**Deployed cleanup verification:** after deploying the deterministic repair
+path, `mode: cleanup` was run on the same StudyHub project
+(`runId 6c596707`). The cleaned project was assembled again:
+
+- `flutter analyze`: **0 errors**;
+- `flutter test`: **39 passed, 150 skipped** (goldens);
+- no manual code edit was needed after the cleanup, apart from the local
+  schema import check.
+
+This closes the APK-analyze failure class for the generated project. The only
+remaining runtime step is an APK build + install on the connected phone, which
+needs explicit build approval.
+
 ---
 
 ## 4. Verification (local)
@@ -234,7 +247,7 @@ mocks. Phone/emulator runtime QA is still separate.
 | 320 dp / 2x text scale | no overflow exception |
 | Golden regeneration | 150 goldens: 144 component variants (36 × light/dark × en/bn) + 6 galleries/screens |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **86 passed, 0 failed** |
+| `deno test` (native-agent) | **87 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
@@ -246,6 +259,8 @@ mocks. Phone/emulator runtime QA is still separate.
 | Vercel deploy `e8ae484` | **success** (blueprint catalog + contract QA) |
 | Vercel deploy `5081d4c` | **success** (all primitives + commerce composites) |
 | Vercel deploy `cee5bf3` | **success** (exact screen-class guard); flag removed in the next docs commit |
+| Vercel deploy `038b0da` | **success** (deterministic compile repairs) |
+| Vercel deploy `4a679d3` | **success** (cleanup import fix); final cleanup gives 0 analyzer errors |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
 
@@ -421,7 +436,8 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Machine-readable 6×15 blueprint catalog
 - [x] Contract conformance QA (structural errors, state/navigation warnings)
 - [x] Exact screen-class validation (live run caught an incomplete screen)
-- [x] Deno tests (86) + `tsc` + web tests (6) pass
+- [x] Deno tests (87) + `tsc` + web tests (6) pass
+- [x] Generated project compiles after deployed cleanup: 0 analyzer errors
 - [x] Project-wise screen sizing + deterministic utility scope guard
 - [x] i18n gate auto-repairs missing keys before QA/final QA
 - [x] Repair runs auto-rebuild the user-approved APK (bounded retries)

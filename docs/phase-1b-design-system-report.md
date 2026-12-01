@@ -171,9 +171,9 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | Check | Result |
 | --- | --- |
 | `flutter analyze` (base) | 1 info (`use_super_parameters` in existing `local_db.dart`), 0 errors/warnings |
-| `flutter test` (base) | **38 passed, 6 skipped** (goldens are opt-in) |
+| `flutter test` (base) | **38 passed, 150 skipped** (goldens are opt-in) |
 | 320 dp / 2x text scale | no overflow exception |
-| Golden regeneration | 6 goldens generated and inspected (primitives, composites, commerce, learning, calculator) |
+| Golden regeneration | 150 goldens: 144 component variants (36 × light/dark × en/bn) + 6 galleries/screens |
 | `npx deno check` (native-agent) | pass |
 | `deno test` (native-agent) | **79 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
@@ -195,6 +195,8 @@ Golden files:
 - `native/flutter_base/test/golden/goldens/screen_commerce_home.png`
 - `native/flutter_base/test/golden/goldens/screen_learning_dashboard.png`
 - `native/flutter_base/test/golden/goldens/screen_calculator.png`
+- `native/flutter_base/test/golden/goldens/components/` — 144 files,
+  `<component>_<light|dark>_<en|bn>.png`
 
 Regenerate with:
 
@@ -342,7 +344,7 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Primitives and composites have widget tests (38 passing)
 - [x] 320 dp + 2x text scale overflow test passes
 - [x] 6 golden galleries incl. commerce home, learning dashboard, calculator
-- [ ] Per-component light/dark + en/bn goldens
+- [x] 144 per-component goldens (36 components × light/dark × en/bn)
 - [x] UI guideline skill (`oneclick-ui`, `native/prompts/design-system.md`)
 - [x] Screen contract fields in AppSpec + frontend schema
 - [x] Screen prompt requires the design system and contract actions
@@ -364,8 +366,7 @@ automatically before QA and before final QA, so they can no longer fail a run:
 
 ## 7. Remaining in the phase
 
-1. Per-component goldens: light/dark × en/bn for every primitive and
-   composite (the aggregate galleries are done; per-component files are not).
+1. ~~Per-component goldens~~ done: 36 components × light/dark × en/bn.
 2. Screenshot review, then tighten state conformance from warnings to errors
    after one live generation.
 3. Regenerate **one** representative app with the design system (not both, to

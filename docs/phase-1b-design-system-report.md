@@ -146,6 +146,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | `npx deno check` (native-agent) | pass |
 | `deno test` (native-agent) | **59 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
+| Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
 
@@ -176,6 +177,19 @@ Windows goldens would otherwise fail the build.
   actions implemented, not merely a file that compiles.
 - Raw colours in screens now fail the QA gate and are repaired before build.
 
+### Live migration proof (StudyHub)
+
+StudyHub was generated before the design system existed. One live edit
+(`runId 794657f1-251b-4581-b666-f4126c2f140c`) upgraded the project in place:
+
+- 28 `lib/design_system/**` files now exist in `project_files`;
+- `lib/app/theme.dart` imports `design_system/app_theme.dart`;
+- `pubspec.yaml` declares the Noto font assets;
+- `lib/features/settings/settings_screen.dart` imports the design-system
+  barrel and uses `AppScaffold`/`AppCard` without changing behaviour.
+
+No APK build was triggered by this edit.
+
 ---
 
 ## 6. Checklist
@@ -197,6 +211,7 @@ Windows goldens would otherwise fail the build.
 - [ ] Blueprint conformance/screenshot review
 - [ ] Regenerate ShopWave + StudyHub with the new base
 - [ ] Emulator runtime QA and flow tests
+- [x] Live edit upgraded StudyHub in place (28 DS files, theme, fonts)
 - [ ] One fresh live generation after deploy to prove end-to-end
 
 ## 7. Remaining in the phase
@@ -207,5 +222,6 @@ Windows goldens would otherwise fail the build.
    compare before/after screenshots.
 3. Runtime QA: emulator install, per-route screenshots, tap checks, overflow
    and text-scale checks; add-to-cart → checkout and enroll → quiz flows.
-4. Deploy is done (`141b583`, plus the composite deploy); still run one fresh
-   generation to confirm the design system reaches a new project end to end.
+4. Deploy is done (`3e994fc`); the live StudyHub edit proves the upgrade path.
+   Still run one fresh generation to confirm a new project starts with the
+   design system from the first screen.

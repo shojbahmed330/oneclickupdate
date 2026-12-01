@@ -38,6 +38,8 @@ Professional rules:
   package:drift/drift.dart in that file; imports are not transitive.
 - Detail screens read their route parameter from GoRouterState; do not require
   constructor arguments that the router cannot pass.
+- Detail links use path parameters ('/detail/:id'), never query strings such as
+  '?id='.
 - Accessibility: 48dp tap targets, Semantics on icon-only buttons, readable
   contrast, no overflow on small screens.
 - Local-first user data in Drift. Never SharedPreferences for user data.

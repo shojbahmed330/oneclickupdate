@@ -67,6 +67,16 @@ Deno.test("Riverpod's removed valueOrNull is rejected", () => {
   assertEquals(codes(result).includes("forbidden_api"), true);
 });
 
+Deno.test("detail links must not use query-string ids", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "class HomeScreen { void open() => context.push('/product-detail?id=x'); }\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("route_param"), true);
+});
+
 Deno.test("every t() key must exist in both localization maps", () => {
   const result = validateNativeProject(workspace({
     "lib/features/home/home_screen.dart":

@@ -129,6 +129,14 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
         file: path,
       });
     }
+    if (/context\.(push|go)\(\s*['"][^'"]*\?id=/.test(content)) {
+      issues.push({
+        severity: "error",
+        code: "route_param",
+        message: "Detail routes must use path parameters (/detail/:id), not ?id=",
+        file: path,
+      });
+    }
     if (SECRET_PATTERNS.some((pattern) => pattern.test(content))) {
       issues.push({
         severity: "error",

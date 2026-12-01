@@ -9,6 +9,7 @@ import { buildFlutterSystemPrompt } from "./prompts/flutter.ts";
 import { assertWritablePath, type Workspace } from "./tools/fs.ts";
 import { callDirect, parseFilePayload, pascal } from "./direct.ts";
 import { ensureI18n } from "./i18n.ts";
+import { fixDetailRouteParams } from "./routes.ts";
 
 export type StepInput = {
   workspace: Workspace;
@@ -348,6 +349,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     // Known mechanical fixes: Riverpod 3 removed AsyncValue.valueOrNull, and
     // Drift imports are not transitive.
     let replaced = i18n.added > 0 ? 1 : 0;
+    replaced += fixDetailRouteParams(input.workspace).length;
     for (const [path, content] of input.workspace) {
       const next = ensureDriftImport(content).replace(/\.valueOrNull\b/g, ".value");
       if (next !== content) {

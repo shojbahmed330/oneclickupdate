@@ -509,8 +509,9 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
   // Mechanical fixes first: they are free and cover the common build breaks.
   let mechanical = 0;
   if (ensureDesignSystem(input.workspace)) mechanical++;
-  mechanical += fixDartWorkspace(input.workspace).length;
+  // Remove stray imports before the generic drift-hide rewrite.
   mechanical += removeStrayDriftImports(input.workspace).length;
+  mechanical += fixDartWorkspace(input.workspace).length;
   mechanical += fixNoArgRoutes(input.workspace).length;
   mechanical += fixDetailRouteParams(input.workspace).length;
   mechanical += fixSignupHash(input.workspace).length;

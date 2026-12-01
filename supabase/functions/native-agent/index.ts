@@ -379,6 +379,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
     const workspace = await loadProjectFiles(admin, projectId);
     if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
     const changed = new Set<string>();
+    if (ensureDesignSystem(workspace)) changed.add("lib/design_system");
     for (const path of removeStrayDriftImports(workspace)) changed.add(path);
     for (const path of fixNoArgRoutes(workspace)) changed.add(path);
     for (const path of removeStaleSeed(workspace)) changed.add(path);

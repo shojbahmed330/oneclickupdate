@@ -60,11 +60,26 @@ export function fixDartWorkspace(workspace: Workspace): string[] {
     if (!path.startsWith("lib/")) continue;
     if (path.startsWith("lib/design_system/")) continue;
     if (path.endsWith(".g.dart")) continue;
+
+    // Drift exports a Column class; every import must hide it.
+    let next = content;
     if (
-      !path.startsWith("lib/features/") &&
-      path !== "lib/core/storage/seed_data.dart"
-    ) continue;
-    const next = fixDartSource(content);
+      next.includes("package:drift/drift.dart") &&
+      !next.includes("drift.dart' hide Column")
+    ) {
+      next = next.replace(
+        /import 'package:drift\/drift\.dart';/g,
+        "import 'package:drift/drift.dart' hide Column;",
+      );
+    }
+
+    if (
+      path.startsWith("lib/features/") ||
+      path === "lib/core/storage/seed_data.dart"
+    ) {
+      next = fixDartSource(next);
+    }
+
     if (next !== content) {
       workspace.set(path, next);
       changed.push(path);

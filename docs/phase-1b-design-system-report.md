@@ -137,8 +137,8 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | Check | Result |
 | --- | --- |
 | `flutter analyze` (base) | 1 info (`use_super_parameters` in existing `local_db.dart`), 0 errors/warnings |
-| `flutter test` (base) | **28 passed, 2 skipped** (goldens are opt-in) |
-| Golden regeneration | 2 goldens generated and inspected (light EN, dark BN) |
+| `flutter test` (base) | **28 passed, 3 skipped** (goldens are opt-in) |
+| Golden regeneration | 3 goldens generated and inspected (light EN, dark BN, composites) |
 | `npx deno check` (native-agent) | pass |
 | `deno test` (native-agent) | **58 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
@@ -149,6 +149,7 @@ Golden files:
 
 - `native/flutter_base/test/golden/goldens/design_system_light.png`
 - `native/flutter_base/test/golden/goldens/design_system_dark_bn.png`
+- `native/flutter_base/test/golden/goldens/domain_composites.png`
 
 Regenerate with:
 
@@ -182,7 +183,7 @@ Windows goldens would otherwise fail the build.
       empty/error/loading, badge, list tile, image placeholder)
 - [x] 14 domain composites across commerce, learning, booking, finance, SaaS
 - [x] Primitives and composites have widget tests (28 passing)
-- [x] Golden gallery light EN + dark BN (opt-in)
+- [x] Golden galleries: light EN, dark BN, domain composites (opt-in)
 - [x] UI guideline skill (`oneclick-ui`, `native/prompts/design-system.md`)
 - [x] Screen contract fields in AppSpec + frontend schema
 - [x] Screen prompt requires the design system and contract actions

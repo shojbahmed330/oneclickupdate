@@ -92,6 +92,112 @@ Widget _gallery({required Brightness brightness, required bool bangla}) {
   );
 }
 
+Widget _domainGallery() {
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: buildAppTheme(seedColor: kSeedColor, brightness: Brightness.light),
+    home: AppScaffold(
+      title: 'Domain composites',
+      body: ListView(
+        children: [
+          const BalanceCard(
+            label: 'Total balance',
+            amountLabel: '৳ 12,400',
+            changeLabel: '+8% this month',
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: MetricCard(
+                  label: 'Revenue',
+                  value: '৳ 84,200',
+                  deltaLabel: '12% vs last month',
+                ),
+              ),
+              SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: MetricCard(
+                  label: 'Active users',
+                  value: '1,284',
+                  deltaLabel: '4% vs last month',
+                  icon: Icons.group_outlined,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 280,
+                child: ProductCard(
+                  title: 'Wireless headphones',
+                  price: 1299,
+                  currency: '৳ ',
+                  rating: 4.6,
+                  onTap: () {},
+                  onAdd: () {},
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  children: [
+                    CourseCard(
+                      title: 'Flutter basics',
+                      subtitle: '12 lessons',
+                      progress: 0.45,
+                      onTap: () {},
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    QuizCard(
+                      title: 'Widgets quiz',
+                      questionCountLabel: '10 questions',
+                      bestScoreLabel: 'Best: 80%',
+                      onStart: () {},
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          const LessonTile(
+            index: 1,
+            title: 'Widgets and layout',
+            duration: '8 min',
+            completed: true,
+          ),
+          const TransactionTile(
+            title: 'Salary',
+            amountLabel: '2,000',
+            category: 'Income',
+            isCredit: true,
+          ),
+          const TransactionTile(
+            title: 'Groceries',
+            amountLabel: '450',
+            category: 'Food',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const Row(
+            children: [
+              SlotTile(timeLabel: '10:00 AM', priceLabel: '৳ 1,500'),
+              SizedBox(width: AppSpacing.sm),
+              SlotTile(timeLabel: '11:30 AM', selected: true),
+              SizedBox(width: AppSpacing.sm),
+              SlotTile(timeLabel: '1:00 PM', available: false),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   debugDisableShadows = true;
@@ -136,6 +242,22 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/design_system_dark_bn.png'),
+      );
+    },
+    skip: !_goldensEnabled,
+  );
+
+  testWidgets(
+    'domain composite gallery',
+    (tester) async {
+      tester.view.physicalSize = const Size(900, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_domainGallery());
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/domain_composites.png'),
       );
     },
     skip: !_goldensEnabled,

@@ -170,7 +170,21 @@ data classes but no `ProgressScreen` widget, so the gate failed the run. The
 generation step accepted any file containing `class `; it now requires the
 exact expected `class XxxScreen`. QA reports `contract_missing_class` as an
 error and `ds_missing_scaffold` as a warning, so one imperfect screen cannot
-kill the whole run. This run produced no APK.
+kill the whole run.
+
+**Successful rerun:** `runId 2fb0a909` reached **code_ready** with the same
+15-screen spec:
+
+- 409,304 tokens / **$0.05846**;
+- 16 feature screen files, **38 design-system files**;
+- **0 screens missing `AppScaffold`**, 0 empty button/tap callbacks;
+- `ProgressScreen` exists;
+- state warnings remain: 13/16 screens use `AppErrorState`, 11/16 use
+  `AppEmptyState`; these are intentionally warnings, not blockers;
+- **no APK build**.
+
+This is the first green 15-screen generation on the new design-system base and
+contract gate.
 
 ---
 
@@ -192,6 +206,9 @@ kill the whole run. This run produced no APK.
 | Vercel deploy `00dd91e` | **success** (repair status + auto-rebuild) |
 | Vercel deploy `3c74379` | **success** (repair-pass i18n) |
 | Vercel deploy `58f1b60` | **success** (real analyzer error in chat); flag removed in `0277632` |
+| Vercel deploy `e8ae484` | **success** (blueprint catalog + contract QA) |
+| Vercel deploy `5081d4c` | **success** (all primitives + commerce composites) |
+| Vercel deploy `cee5bf3` | **success** (exact screen-class guard); flag removed in the next docs commit |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
 
@@ -377,14 +394,15 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [ ] Emulator runtime QA and flow tests
 - [x] Live edit upgraded StudyHub in place (DS files, theme, fonts)
 - [x] Live theme edit refreshed stale DS files (AppNavBar) with no model call
-- [ ] One fresh live generation after deploy to prove end-to-end
+- [x] Fresh 15-screen StudyHub generation reached `code_ready` (run 2fb0a909)
+- [ ] Actual generated-screen screenshots + emulator runtime QA
 
 ## 7. Remaining in the phase
 
 1. ~~Per-component goldens~~ done: 36 components × light/dark × en/bn.
-2. ~~Screenshot review~~ done via contact sheets. A live StudyHub regeneration
-   is running to validate the contract gate; state conformance will be
-   tightened after that result.
+2. ~~Screenshot review~~ done via contact sheets. The fresh StudyHub
+   regeneration reached `code_ready`; state conformance stays warning-level
+   until the remaining 3 screens are reviewed.
 3. Regenerate **one** representative app with the design system (not both, to
    control token cost) and compare before/after screenshots.
 4. Flow tests: add-to-cart → checkout, enroll → lesson → quiz, auth, booking.

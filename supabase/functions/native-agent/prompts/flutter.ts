@@ -20,8 +20,9 @@ const BASE_CONTRACT = `Pinned Flutter base (do not re-scaffold):
 - lib/core/storage/local_db.dart: Drift LocalDb + AppSettings table. Add tables and list them in @DriftDatabase(tables: [...]).
 - lib/design_system/design_system.dart: the one studio design system (tokens,
   AppScaffold, AppButton, AppTextField, AppCard, AppSectionHeader,
-  AppEmptyState, AppErrorState, AppLoading, AppSkeleton, AppNavBar,
-  AppBadge, AppListTile and the domain composites).
+  AppEmptyState, AppErrorState, AppLoading, AppSkeleton, AppNavShell,
+  AppNavBar, AppChip, AppAvatar, AppListTile, AppBadge, AppDialog,
+  AppBottomSheet, AppSnackbar, AppDivider and the domain composites).
 - lib/core/widgets/app_scaffold.dart: compatibility re-export of AppScaffold.
 - lib/features/home/home_screen.dart: first screen.
 
@@ -36,8 +37,10 @@ Professional rules:
   AppEmptyState/AppErrorState/AppLoading for the non-content states.
 - Use AppSpacing/AppRadius/AppSizes for spacing and sizes, and
   Theme.of(context).colorScheme / textTheme for colour and type.
-- Root tab screens use AppNavBar, product cards use ProductCard, course cards
-  use CourseCard, order rows use OrderTile and quiz cards use QuizCard.
+- Root tab layouts use AppNavShell (bottom bar on phones, rail on tablets);
+  products use ProductCard, categories use CategoryCard, cart lines use
+  CartLineTile, courses use CourseCard, orders use OrderTile and quizzes use
+  QuizCard.
 - Never hardcode a colour (Colors.* or Color(0x...)), never write raw
   TextStyle(fontSize: ...) and never use magic EdgeInsets values.
 - Every data screen has loading, empty, error and success states.

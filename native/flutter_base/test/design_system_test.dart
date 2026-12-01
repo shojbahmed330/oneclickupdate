@@ -551,6 +551,159 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('AppChip toggles its selected state', (tester) async {
+    var selected = false;
+    await tester.pumpWidget(
+      wrap(
+        AppChip(
+          label: 'Electronics',
+          selected: selected,
+          onSelected: (value) => selected = value,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Electronics'));
+    await tester.pump();
+    expect(selected, true);
+  });
+
+  testWidgets('AppAvatar shows initials', (tester) async {
+    await tester.pumpWidget(wrap(const AppAvatar(initials: 'Nadia Rahman')));
+
+    expect(find.text('NR'), findsOneWidget);
+  });
+
+  testWidgets('AppDialog confirms through its action', (tester) async {
+    var confirmed = 0;
+    await tester.pumpWidget(
+      wrap(
+        AppDialog(
+          title: 'Delete history?',
+          body: 'This cannot be undone.',
+          onConfirm: () => confirmed++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Confirm'));
+    await tester.pump();
+    expect(confirmed, 1);
+  });
+
+  testWidgets('AppSnackbar shows its message', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        AppButton(
+          label: 'Show',
+          onPressed: () => AppSnackbar.show(
+            tester.element(find.byType(AppButton)),
+            'Saved',
+            tone: AppSnackbarTone.success,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Show'));
+    await tester.pump();
+    expect(find.text('Saved'), findsOneWidget);
+  });
+
+  testWidgets('AppDivider renders a divider', (tester) async {
+    await tester.pumpWidget(wrap(const AppDivider()));
+
+    expect(find.byType(Divider), findsOneWidget);
+  });
+
+  testWidgets('AppNavShell uses a bar on phones and a rail on tablets', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      wrap(
+        AppNavShell(
+          currentIndex: 0,
+          onSelect: (_) {},
+          destinations: const [
+            AppNavDestination(icon: Icons.home_outlined, label: 'Home'),
+            AppNavDestination(icon: Icons.person_outline, label: 'Profile'),
+          ],
+          child: const Text('Body'),
+        ),
+      ),
+    );
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(NavigationRail), findsNothing);
+
+    tester.view.physicalSize = const Size(800, 800);
+    await tester.pumpWidget(
+      wrap(
+        AppNavShell(
+          currentIndex: 0,
+          onSelect: (_) {},
+          destinations: const [
+            AppNavDestination(icon: Icons.home_outlined, label: 'Home'),
+            AppNavDestination(icon: Icons.person_outline, label: 'Profile'),
+          ],
+          child: const Text('Body'),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(NavigationRail), findsOneWidget);
+  });
+
+  testWidgets('CartLineTile changes quantity and removes', (tester) async {
+    var adds = 0;
+    var removes = 0;
+    await tester.pumpWidget(
+      wrap(
+        Center(
+          child: SizedBox(
+            width: 360,
+            child: CartLineTile(
+              title: 'Wireless headphones',
+              quantity: 2,
+              lineTotal: '৳ 2,598',
+              unitPrice: '৳ 1,299 each',
+              onIncrement: () => adds++,
+              onRemove: () => removes++,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('2'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    expect(adds, 1);
+    await tester.tap(find.byIcon(Icons.delete_outline));
+    await tester.pump();
+    expect(removes, 1);
+  });
+
+  testWidgets('CategoryCard opens its category', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      wrap(
+        CategoryCard(
+          label: 'Electronics',
+          countLabel: '24 products',
+          onTap: () => taps++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Electronics'));
+    await tester.pump();
+    expect(taps, 1);
+    expect(find.text('24 products'), findsOneWidget);
+  });
+
   testWidgets('theme exposes semantic colours and the studio font', (
     tester,
   ) async {

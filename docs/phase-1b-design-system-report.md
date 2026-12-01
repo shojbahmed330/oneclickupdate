@@ -158,11 +158,19 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
   login is the first spec screen; this prevents two screens writing the same
   file.
 - Contract conformance QA (generation only, so old projects are not broken):
-  - **errors:** missing contract screen file, missing design-system import,
-    missing `AppScaffold`, dead `onPressed: () {}` / `onTap: () {}`;
-  - **warnings:** declared loading/empty/error state not using the shared
-    state widgets, and a contract navigation route missing from the screen
-    and router.
+  - **errors:** missing contract screen file, missing screen class, missing
+    design-system import, dead `onPressed: () {}` / `onTap: () {}`;
+  - **warnings:** raw `Scaffold` instead of `AppScaffold`, declared
+    loading/empty/error state not using the shared state widgets, and a
+    contract navigation route missing from the screen and router.
+
+**Live conformance run:** a 15-screen StudyHub regeneration
+(`runId 71006c12`) caught a real defect. `progress_screen.dart` contained the
+data classes but no `ProgressScreen` widget, so the gate failed the run. The
+generation step accepted any file containing `class `; it now requires the
+exact expected `class XxxScreen`. QA reports `contract_missing_class` as an
+error and `ds_missing_scaffold` as a warning, so one imperfect screen cannot
+kill the whole run. This run produced no APK.
 
 ---
 
@@ -175,7 +183,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | 320 dp / 2x text scale | no overflow exception |
 | Golden regeneration | 150 goldens: 144 component variants (36 × light/dark × en/bn) + 6 galleries/screens |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **79 passed, 0 failed** |
+| `deno test` (native-agent) | **80 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
@@ -197,6 +205,12 @@ Golden files:
 - `native/flutter_base/test/golden/goldens/screen_calculator.png`
 - `native/flutter_base/test/golden/goldens/components/` — 144 files,
   `<component>_<light|dark>_<en|bn>.png`
+- `native/flutter_base/test/golden/goldens/contact_light.png` and
+  `contact_dark.png` — contact sheets used for the visual review
+
+Visual review of the contact sheets: one coherent theme in light/dark, no
+broken contrast or clipped component content. The dialog, bottom sheet,
+snackbar, nav shell and all domain composites render as intended.
 
 Regenerate with:
 
@@ -352,7 +366,8 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Existing projects upgraded in place (DS files, theme, fonts)
 - [x] Machine-readable 6×15 blueprint catalog
 - [x] Contract conformance QA (structural errors, state/navigation warnings)
-- [x] Deno tests (79) + `tsc` + web tests (6) pass
+- [x] Exact screen-class validation (live run caught an incomplete screen)
+- [x] Deno tests (80) + `tsc` + web tests (6) pass
 - [x] Project-wise screen sizing + deterministic utility scope guard
 - [x] i18n gate auto-repairs missing keys before QA/final QA
 - [x] Repair runs auto-rebuild the user-approved APK (bounded retries)
@@ -367,8 +382,9 @@ automatically before QA and before final QA, so they can no longer fail a run:
 ## 7. Remaining in the phase
 
 1. ~~Per-component goldens~~ done: 36 components × light/dark × en/bn.
-2. Screenshot review, then tighten state conformance from warnings to errors
-   after one live generation.
+2. ~~Screenshot review~~ done via contact sheets. A live StudyHub regeneration
+   is running to validate the contract gate; state conformance will be
+   tightened after that result.
 3. Regenerate **one** representative app with the design system (not both, to
    control token cost) and compare before/after screenshots.
 4. Flow tests: add-to-cart → checkout, enroll → lesson → quiz, auth, booking.

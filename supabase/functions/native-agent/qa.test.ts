@@ -203,6 +203,19 @@ Deno.test("a missing contract screen file is an error", () => {
   assertEquals(codes(result).includes("contract_missing_screen"), true);
 });
 
+Deno.test("a screen file without its screen class is an error", () => {
+  const result = validateNativeProject(
+    contractWorkspace(
+      "import '../../design_system/design_system.dart';\n" +
+        "class DataOnly { final shell = AppScaffold; }\n",
+    ),
+    [HOME_CONTRACT, CART_CONTRACT],
+  );
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("contract_missing_class"), true);
+});
+
 Deno.test("raw Scaffold and dead buttons fail contract QA", () => {
   const result = validateNativeProject(
     contractWorkspace(

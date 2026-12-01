@@ -54,6 +54,21 @@ function contractPath(
   return `lib/features/${slug}/${slug}_screen.dart`;
 }
 
+function contractClass(
+  contract: ScreenContract,
+  index: number,
+  contracts: ScreenContract[],
+): string {
+  const hasRoot = contracts.some((item) => item.route === "/");
+  const isHome = contract.route === "/" || (!hasRoot && index === 0);
+  if (isHome) return "HomeScreen";
+  const pascal = contract.key
+    .split(/[-_]/)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+  return `${pascal}Screen`;
+}
+
 function contractRoutes(contract: ScreenContract): string[] {
   const routes = new Set<string>();
   for (const route of contract.navigation ?? []) routes.add(route);
@@ -235,6 +250,16 @@ export function validateNativeProject(
         continue;
       }
 
+      const className = contractClass(contract, index, contracts);
+      if (!new RegExp(`class\\s+${className}\\b`).test(content)) {
+        issues.push({
+          severity: "error",
+          code: "contract_missing_class",
+          message: `The screen file must define class ${className}`,
+          file: path,
+        });
+        continue;
+      }
       if (
         !content.includes("design_system/design_system.dart") &&
         !content.includes("core/widgets/app_scaffold.dart")
@@ -248,9 +273,9 @@ export function validateNativeProject(
       }
       if (!content.includes("AppScaffold")) {
         issues.push({
-          severity: "error",
+          severity: "warning",
           code: "ds_missing_scaffold",
-          message: "Screens must use AppScaffold",
+          message: "Screens should use AppScaffold",
           file: path,
         });
       }

@@ -203,6 +203,8 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
         data: target.screen.data ?? [],
         tests: target.screen.tests ?? [],
       };
+      const definesScreen = (text: string) =>
+        new RegExp(`class\\s+${target.className}\\b`).test(text);
       let dart: string | null = null;
       let last = "";
       for (const model of [models.primary, models.fallback]) {
@@ -236,7 +238,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
                   "Keep it under 160 lines.\n" +
                   "Return the raw Dart source only, no markdown." +
                   (attempt > 0
-                    ? " The previous answer was empty or not a Dart class; return the whole file now."
+                    ? ` The previous answer did not define class ${target.className}; return the whole file now.`
                     : ""),
               },
             ],
@@ -247,13 +249,17 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
           addUsage(response.usage);
           last = response.content;
           const cleaned = cleanDart(last);
-          if (cleaned.includes("class ")) {
+          if (definesScreen(cleaned)) {
             dart = cleaned;
           } else if (cleaned.startsWith("{")) {
             try {
               const payload = parseFilePayload(cleaned);
               const entry = payload.files.find(([path]) => path.endsWith(".dart"));
-              if (entry && entry[1].includes("class ")) {
+              if (
+                entry &&
+                entry[0] === target.path &&
+                definesScreen(entry[1])
+              ) {
                 assertWritablePath(entry[0]);
                 dart = entry[1];
               }

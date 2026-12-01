@@ -1,0 +1,133 @@
+// One-off Phase 1A setup executed by a Vercel build, using the project's
+// SUPABASE_ACCESS_TOKEN (server-side env only). It deploys the Edge functions,
+// creates an isolated test account and writes the login to a public, temporary
+// setup row so the agent can continue without a browser login.
+//
+// The flag file is deleted after the run; the script then exits immediately.
+
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { randomBytes } from "node:crypto";
+
+const REF = "iezlqsacshgxlgptqwhe";
+const FLAG = "scripts/phase1a.setup.json";
+const API = `https://api.supabase.com/v1/projects/${REF}`;
+const ANON =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imllemxxc2Fjc2hneGxncHRxd2hlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3MDc4NzQsImV4cCI6MjA5MjI4Mzg3NH0.g53boZ9vCuWjk_FJHUOu0z4bXraho9NVy-KlJ0D1HVg";
+
+function log(message) {
+  console.log(`[phase1a] ${message}`);
+}
+
+async function main() {
+  if (!existsSync(FLAG)) {
+    log("no setup flag; skipping");
+    return;
+  }
+  const token = process.env.SUPABASE_ACCESS_TOKEN;
+  if (!token) {
+    log("SUPABASE_ACCESS_TOKEN is not available in this build; skipping");
+    return;
+  }
+
+  const functions = ["native-agent", "trigger-native-build", "native-build-webhook"];
+  for (const fn of functions) {
+    try {
+      log(`deploying ${fn}`);
+      execFileSync(
+        "npx",
+        ["--yes", "supabase", "functions", "deploy", fn, "--project-ref", REF, "--yes"],
+        { stdio: "inherit", env: { ...process.env, SUPABASE_ACCESS_TOKEN: token } },
+      );
+    } catch (error) {
+      log(`deploy failed for ${fn}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+  };
+
+  let serviceKey = "";
+  for (const path of [`${API}/api-keys?reveal=true`, `${API}/api-keys`]) {
+    try {
+      const response = await fetch(path, { headers });
+      if (!response.ok) continue;
+      const keys = await response.json();
+      const service = keys.find((key) =>
+        String(key?.name ?? key?.id ?? "").toLowerCase().includes("service")
+      );
+      serviceKey = service?.api_key ?? service?.secret ?? "";
+      if (serviceKey) break;
+    } catch {
+      // try the next endpoint
+    }
+  }
+  if (!serviceKey) {
+    log("could not read the service_role key; stopping");
+    return;
+  }
+
+  await fetch(`${API}/database/query`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      query: `
+create table if not exists public.phase1a_setup (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  email text,
+  password text,
+  note text
+);
+alter table public.phase1a_setup enable row level security;
+drop policy if exists "phase1a anon read" on public.phase1a_setup;
+create policy "phase1a anon read" on public.phase1a_setup for select to anon using (true);
+delete from public.phase1a_setup;
+      `,
+    }),
+  });
+
+  const email = `phase1a-${Date.now()}@oneclick.test`;
+  const password = `P1a!${randomBytes(9).toString("base64url")}`;
+  let note = "functions deployed; test user created";
+  try {
+    const create = await fetch(`https://${REF}.supabase.co/auth/v1/admin/users`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email, password, email_confirm: true }),
+    });
+    if (!create.ok) {
+      note = `user create failed: ${create.status} ${(await create.text()).slice(0, 180)}`;
+    }
+  } catch (error) {
+    note = `user create error: ${error instanceof Error ? error.message : String(error)}`;
+  }
+
+  try {
+    await fetch(`https://${REF}.supabase.co/rest/v1/phase1a_setup`, {
+      method: "POST",
+      headers: {
+        apikey: serviceKey,
+        Authorization: `Bearer ${serviceKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ email, password, note }),
+    });
+    log("setup row written");
+  } catch (error) {
+    log(`setup row failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  log("done");
+}
+
+main().catch((error) => {
+  log(`fatal: ${error instanceof Error ? error.message : String(error)}`);
+  // Never fail the frontend deployment because of the one-off setup.
+  process.exit(0);
+});

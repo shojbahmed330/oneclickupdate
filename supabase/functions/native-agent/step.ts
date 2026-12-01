@@ -60,6 +60,24 @@ function cleanDart(content: string): string {
   return value;
 }
 
+/** Drift imports are not transitive; add the import when a screen uses helpers. */
+function ensureDriftImport(content: string): string {
+  if (content.includes("package:drift/drift.dart")) return content;
+  const usesDrift = /\b(innerJoin|leftOuterJoin|customSelect|countAll)\b|\.(sum|lower|upper|avg|max|min)\b/;
+  if (!usesDrift.test(content)) return content;
+  const lines = content.split("\n");
+  let lastImport = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].trim().startsWith("import ")) lastImport = i;
+  }
+  if (lastImport >= 0) {
+    lines.splice(lastImport + 1, 0, "import 'package:drift/drift.dart';");
+  } else {
+    lines.unshift("import 'package:drift/drift.dart';");
+  }
+  return lines.join("\n");
+}
+
 function screenTarget(spec: AppSpec, index: number) {
   const screen = spec.screens[index];
   const isHome = index === 0;
@@ -142,6 +160,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
         tokens,
         cost,
         error: error instanceof Error ? error.message : String(error),
+        fatal: true,
       };
     }
   }
@@ -208,7 +227,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
           `no Dart class returned (len ${last.length}): ${last.slice(0, 300)}`,
         );
       }
-      input.workspace.set(target.path, dart);
+      input.workspace.set(target.path, ensureDriftImport(dart));
       return {
         done: false,
         nextStep: input.step + 1,
@@ -224,6 +243,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
         tokens,
         cost,
         error: error instanceof Error ? error.message : String(error),
+        fatal: true,
       };
     }
   }
@@ -289,6 +309,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
         tokens,
         cost,
         error: error instanceof Error ? error.message : String(error),
+        fatal: true,
       };
     }
   }
@@ -312,7 +333,27 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
   if (input.step === fixStep) {
     const qa = validateNativeProject(input.workspace);
     const dbError = qa.ok ? persistenceError(input) : null;
-    const reason = dbError ?? describeQaErrors(qa);
+    let reason = dbError ?? describeQaErrors(qa);
+
+    // Known mechanical fixes: Riverpod 3 removed AsyncValue.valueOrNull, and
+    // Drift imports are not transitive.
+    let replaced = 0;
+    for (const [path, content] of input.workspace) {
+      const next = ensureDriftImport(content).replace(/\.valueOrNull\b/g, ".value");
+      if (next !== content) {
+        input.workspace.set(path, next);
+        replaced++;
+      }
+    }
+    if (replaced > 0) {
+      const after = validateNativeProject(input.workspace);
+      const afterDb = after.ok ? persistenceError(input) : null;
+      if (after.ok && !afterDb) {
+        return { done: false, nextStep: finalQaStep, wrote: true, tokens, cost };
+      }
+      reason = afterDb ?? describeQaErrors(after);
+    }
+
     let lastError = "";
     for (const model of [models.primary, models.fallback]) {
       if (!model) continue;
@@ -387,9 +428,7 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
     [...listed.matchAll(/lib\/[A-Za-z0-9_\/.\-]+\.dart/g)].map((match) => match[0]),
   )].filter((path) =>
     !path.endsWith(".g.dart") &&
-    path !== "lib/main.dart" &&
-    path !== "lib/app/app.dart" &&
-    path !== "lib/app/router.dart"
+    path !== "lib/main.dart"
   );
   const files = found.slice(0, 8);
 
@@ -472,7 +511,7 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
           `no Dart class returned (len ${lastContent.length}): ${lastContent.slice(0, 300)}`,
         );
       }
-      input.workspace.set(file, dart);
+      input.workspace.set(file, ensureDriftImport(dart));
       return { done: false, nextStep: input.step + 1, wrote: true, tokens, cost };
     } catch (error) {
       return {

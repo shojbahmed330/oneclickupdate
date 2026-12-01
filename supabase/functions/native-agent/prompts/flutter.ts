@@ -32,6 +32,12 @@ Professional rules:
 - Navigation: one GoRoute per screen; use context.go / context.push. If the app
   has 4+ primary sections, generate a NavigationBar shell.
 - Keep build() free of business logic; put state in Riverpod providers.
+- Riverpod 3: no StateProvider/StateNotifierProvider; use NotifierProvider or
+  AsyncNotifierProvider. Read AsyncValue with .value, never valueOrNull.
+- When a screen uses Drift helpers (innerJoin, sum, lower, counts), import
+  package:drift/drift.dart in that file; imports are not transitive.
+- Detail screens read their route parameter from GoRouterState; do not require
+  constructor arguments that the router cannot pass.
 - Accessibility: 48dp tap targets, Semantics on icon-only buttons, readable
   contrast, no overflow on small screens.
 - Local-first user data in Drift. Never SharedPreferences for user data.

@@ -119,6 +119,14 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
         file: path,
       });
     }
+    if (/\b(StateProvider|StateNotifierProvider)\b/.test(content)) {
+      issues.push({
+        severity: "error",
+        code: "forbidden_api",
+        message: "Riverpod 3: use NotifierProvider/AsyncNotifierProvider, not StateProvider",
+        file: path,
+      });
+    }
     if (SECRET_PATTERNS.some((pattern) => pattern.test(content))) {
       issues.push({
         severity: "error",

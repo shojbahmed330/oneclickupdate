@@ -110,6 +110,8 @@ async function finishEdit(
   summary: string,
   changedFiles: string[],
   seedColor?: string,
+  tokens = 0,
+  cost = 0,
 ): Promise<EditResult> {
   const specId = await saveAppSpec(
     admin,
@@ -132,6 +134,8 @@ async function finishEdit(
     status: "code_ready",
     stage: "code_ready",
     spec_id: specId,
+    tokens,
+    cost_estimate: Number(cost.toFixed(6)),
   });
   await createPlanSteps(admin, input.projectId, runId, editPlan(summary));
 
@@ -210,6 +214,13 @@ async function applyAppNameEdit(
 
 async function applyGeneralEdit(admin: any, input: EditInput): Promise<EditResult> {
   const models = requireModelConfig();
+  let tokens = 0;
+  let cost = 0;
+  const addUsage = (usage?: Record<string, unknown>) => {
+    tokens += Number(usage?.total_tokens ?? 0) || 0;
+    const stepCost = Number(usage?.cost ?? 0);
+    if (Number.isFinite(stepCost)) cost += stepCost;
+  };
   const files = [...input.workspace.keys()]
     .filter((path) => path.startsWith("lib/") && path.endsWith(".dart"))
     .sort();
@@ -232,6 +243,7 @@ async function applyGeneralEdit(admin: any, input: EditInput): Promise<EditResul
     "json",
   );
   const plan = parsePlanner(planResponse.content);
+  addUsage(planResponse.usage);
   if (plan.files.length === 0) {
     throw new EditUnsupported(plan.summary || "This change needs a new screen, which is not supported yet.");
   }
@@ -279,6 +291,7 @@ async function applyGeneralEdit(admin: any, input: EditInput): Promise<EditResul
           "text",
         );
         const dart = cleanDart(response.content);
+        addUsage(response.usage);
         if (dart.includes("class ") || /\b(import|library|part)\s+['"]/.test(dart)) {
           next = dart;
           break;
@@ -304,6 +317,9 @@ async function applyGeneralEdit(admin: any, input: EditInput): Promise<EditResul
     input.spec,
     `Change applied: ${plan.summary}`,
     changed,
+    undefined,
+    tokens,
+    cost,
   );
 }
 

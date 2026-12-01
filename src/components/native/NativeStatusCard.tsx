@@ -26,7 +26,14 @@ export function NativeStatusCard({
   const apkUrl = state?.build?.status === "ready" ? state.build.apk_url : null;
   const current = state?.steps.find((step) => step.status === "running");
   const lastDone = [...(state?.steps ?? [])].reverse().find((step) => step.status === "done");
-  const step = current ?? lastDone;
+  const failedStep = state?.steps.find((step) => step.status === "failed");
+  // The queued row stays "running" while GitHub picks the job up; once the
+  // build is ready, show no step instead of a stale "Queued" line.
+  const step = run.status === "ready"
+    ? null
+    : run.status === "failed"
+      ? failedStep ?? lastDone
+      : current ?? lastDone;
   const error = run.error?.[0]?.message;
 
   return (

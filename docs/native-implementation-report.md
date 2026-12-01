@@ -293,6 +293,28 @@ and the repair loop moved to the worker.
 - The APK is release-mode but signed with the base debug key (arm64 only,
   installable, not Play-ready); release signing is still gated.
 
+### Studio native chat + incremental edits (2026-12-01, later)
+
+- Empty projects now show a **Build as: Web app / Native APK** switch in the
+  Studio composer. Native projects get a dedicated chat panel: messages,
+  prompt, live run/build status, repair notice and APK download stay in the
+  Studio; Preview/Knowledge are hidden and `/native` is only the deep-progress
+  page.
+- The first incremental change type is a **theme colour**. It is deterministic:
+  the message updates `app_specs.spec.theme.seedColor` and the `kSeedColor` line
+  in `lib/app/theme.dart`, then triggers a rebuild. **No project code is sent to
+  a model** and no screen is regenerated.
+- Verified on the generated Streakly project: `"make the theme dark navy blue"`
+  → seed `#0A1F44`, the same five screens/routes/data, **0 tokens**, new APK
+  built in 326 s. APK:
+  `C:\Users\rajsh\Downloads\Streakly-1.0.0-navy.apk` (21,106,030 bytes),
+  SHA256 `22923C2B4F7AF320DDE32D1B0D25F35278D67A84ED35CE1CAF72119EDA3630D0`.
+  Run `c5c4f85b-cb3b-4cb5-abf4-1db9978c7c94`, build
+  `b18aeb89-d17f-44f7-bb9e-fc0bf0c44d18`.
+- Next: a change planner for screen/text/layout edits. It will receive the
+  current spec, a file index, and only the files relevant to the request (never
+  the whole project), then rewrite only those files.
+
 ## Next steps for the owner
 
 1. **Top up OpenRouter credits** (or swap `OPENROUTER_API_KEY` to a funded key),

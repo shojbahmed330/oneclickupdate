@@ -140,7 +140,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | `flutter test` (base) | **28 passed, 2 skipped** (goldens are opt-in) |
 | Golden regeneration | 2 goldens generated and inspected (light EN, dark BN) |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **55 passed, 0 failed** |
+| `deno test` (native-agent) | **58 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
@@ -173,7 +173,27 @@ Windows goldens would otherwise fail the build.
 
 ---
 
-## 6. Remaining in the phase
+## 6. Checklist
+
+- [x] Studio tokens (spacing, radius, sizes, motion, semantic colours)
+- [x] Light/dark theme from one seed colour
+- [x] Bundled NotoSans + NotoSansBengali fonts in base and build repo
+- [x] 11 primitives (scaffold, button, text field, card, section header,
+      empty/error/loading, badge, list tile, image placeholder)
+- [x] 14 domain composites across commerce, learning, booking, finance, SaaS
+- [x] Primitives and composites have widget tests (28 passing)
+- [x] Golden gallery light EN + dark BN (opt-in)
+- [x] UI guideline skill (`oneclick-ui`, `native/prompts/design-system.md`)
+- [x] Screen contract fields in AppSpec + frontend schema
+- [x] Screen prompt requires the design system and contract actions
+- [x] QA blocks raw colours in screens; warns on raw text styles
+- [x] Deno tests (58) + `tsc` + web tests (6) pass
+- [ ] Blueprint conformance/screenshot review
+- [ ] Regenerate ShopWave + StudyHub with the new base
+- [ ] Emulator runtime QA and flow tests
+- [ ] One fresh live generation after deploy to prove end-to-end
+
+## 7. Remaining in the phase
 
 1. Blueprint conformance tests + screenshot review, and enforce sections/actions
    more strongly than the current prompt/QA.

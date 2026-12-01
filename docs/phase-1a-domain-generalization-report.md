@@ -61,10 +61,23 @@ assignments, notifications, profile, settings.
 the Plan card shows 21 tasks (spec, database, 15 screens, router, QA, build,
 APK) with checkmarks. This is the proof that the pipeline is not ShopWave-only.
 
-**Generic seed:** called after `code_ready`; it reads the StudyHub tables and
-creates demo courses, lessons, quizzes, enrollments and progress rows.
+**Generic seed:** called after `code_ready`; it read the StudyHub tables and
+created **30 demo rows** across the 11 models (domain `Education`). The build
+then entered the repair loop.
 
-**APK:** pending this run; see the result file `phase1a-result.json` and
+**Build repairs:**
+
+- The first builds failed on generated code: a router constructor argument and
+  a stray `package:drift/drift.dart` import in `lib/core/errors.dart` that made
+  Flutter's `Column` ambiguous.
+- `ensureDriftImport` was tightened: it only adds the Drift import to files that
+  already import `local_db.dart` (data-aware files).
+- A deterministic `mode: "cleanup"` removes leaked Drift imports from core
+  widget files. The final rebuild with that cleanup is in progress.
+- The repair worker correctly stopped at `code_ready` after each fix; the build
+  was re-triggered explicitly, preserving the build-on-demand rule.
+
+**APK:** pending this run; see `phase1a-result.json` and
 `C:\Users\rajsh\Downloads\StudyHub-Phase1A.apk` when ready.
 
 ---

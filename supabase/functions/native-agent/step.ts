@@ -11,6 +11,7 @@ import { callDirect, parseFilePayload, pascal } from "./direct.ts";
 import { ensureI18n } from "./i18n.ts";
 import { fixDetailRouteParams } from "./routes.ts";
 import { fixSignupHash } from "./auth.ts";
+import { fixNoArgRoutes } from "./cleanup.ts";
 
 export type StepInput = {
   workspace: Workspace;
@@ -358,6 +359,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     let replaced = i18n.added > 0 ? 1 : 0;
     replaced += fixDetailRouteParams(input.workspace).length;
     replaced += fixSignupHash(input.workspace).length;
+    replaced += fixNoArgRoutes(input.workspace).length;
     for (const [path, content] of input.workspace) {
       const next = ensureDriftImport(content).replace(/\.valueOrNull\b/g, ".value");
       if (next !== content) {

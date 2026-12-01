@@ -33,7 +33,7 @@ import { seedFromSpec } from "./seedGeneric.ts";
 import { ensureTestFiles } from "./tests.ts";
 import { fixDetailRouteParams } from "./routes.ts";
 import { fixSignupHash } from "./auth.ts";
-import { removeStrayDriftImports } from "./cleanup.ts";
+import { fixNoArgRoutes, removeStrayDriftImports } from "./cleanup.ts";
 import {
   createPlanSteps,
   editPlan,
@@ -371,7 +371,12 @@ Deno.serve(withSentry("native-agent", async (req) => {
   if (mode === "cleanup") {
     const workspace = await loadProjectFiles(admin, projectId);
     if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
-    const changed = removeStrayDriftImports(workspace);
+    const changed = [
+      ...new Set([
+        ...removeStrayDriftImports(workspace),
+        ...fixNoArgRoutes(workspace),
+      ]),
+    ];
     if (changed.length === 0) return jsonResponse({ ok: true, changed: [] });
     await saveProjectFiles(admin, projectId, userId, workspace);
 

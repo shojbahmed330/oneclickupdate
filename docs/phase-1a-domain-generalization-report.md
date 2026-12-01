@@ -77,8 +77,11 @@ then entered the repair loop.
 - The repair worker correctly stopped at `code_ready` after each fix; the build
   was re-triggered explicitly, preserving the build-on-demand rule.
 
-**APK:** pending this run; see `phase1a-result.json` and
-`C:\Users\rajsh\Downloads\StudyHub-Phase1A.apk` when ready.
+**APK:** `C:\Users\rajsh\Downloads\StudyHub-Phase1A.apk`
+- 20,910,210 bytes (19.9 MB)
+- SHA256 `88B73C056B9F10E2C83AAE7A6A3C1179F6C9DC566A1C963862ED2DF4C3D656B5`
+- Build `3b850171-69d0-49bd-ba89-83adfa6d0e44`, run `d6c55df4-1181-4942-8185-ef9cf8a631a6`
+- 15 screens, 11 data models, 30 demo rows (Education domain)
 
 ---
 
@@ -99,6 +102,7 @@ language assumption.
 - `tsc --noEmit` — pass.
 - Vercel setup build: functions deployed and test account created.
 - StudyHub spec: 15 screens, 11 models (live Studio).
+- StudyHub APK: **built and downloaded** (see §2).
 
 ---
 
@@ -111,7 +115,8 @@ language assumption.
 - Flutter web preview, Supabase per-app, true multi-agent, integrations and
   release signing remain later phases.
 - The temporary test account and the public setup row must be removed after
-  verification.
+  verification. The setup table is dropped by a one-off Vercel build; the test
+  project/account can be removed later once the user has inspected StudyHub.
 
 ## 6. Files
 

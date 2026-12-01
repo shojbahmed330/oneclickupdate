@@ -13,6 +13,7 @@ const REF = "iezlqsacshgxlgptqwhe";
 const FLAG = "scripts/phase1a.setup.json";
 const CLEANUP = "scripts/phase1a.cleanup.json";
 const DEPLOY = "scripts/phase1a.deploy.json";
+const DROP_SETUP = "scripts/phase1a.drop_setup.json";
 const API = `https://api.supabase.com/v1/projects/${REF}`;
 const ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imllemxxc2Fjc2hneGxncHRxd2hlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3MDc4NzQsImV4cCI6MjA5MjI4Mzg3NH0.g53boZ9vCuWjk_FJHUOu0z4bXraho9NVy-KlJ0D1HVg";
@@ -24,8 +25,9 @@ function log(message) {
 async function main() {
   const cleanup = existsSync(CLEANUP);
   const deployOnly = existsSync(DEPLOY);
-  if (!existsSync(FLAG) && !cleanup && !deployOnly) {
-    log("no setup/deploy/cleanup flag; skipping");
+  const dropSetup = existsSync(DROP_SETUP);
+  if (!existsSync(FLAG) && !cleanup && !deployOnly && !dropSetup) {
+    log("no setup/deploy/cleanup/drop flag; skipping");
     return;
   }
   const token = process.env.SUPABASE_ACCESS_TOKEN;
@@ -34,22 +36,24 @@ async function main() {
     return;
   }
 
-  const functions = ["native-agent", "trigger-native-build", "native-build-webhook"];
-  for (const fn of functions) {
-    try {
-      log(`deploying ${fn}`);
-      execFileSync(
-        "npx",
-        ["--yes", "supabase", "functions", "deploy", fn, "--project-ref", REF, "--yes"],
-        { stdio: "inherit", env: { ...process.env, SUPABASE_ACCESS_TOKEN: token } },
-      );
-    } catch (error) {
-      log(`deploy failed for ${fn}: ${error instanceof Error ? error.message : String(error)}`);
+  if (existsSync(FLAG) || deployOnly) {
+    const functions = ["native-agent", "trigger-native-build", "native-build-webhook"];
+    for (const fn of functions) {
+      try {
+        log(`deploying ${fn}`);
+        execFileSync(
+          "npx",
+          ["--yes", "supabase", "functions", "deploy", fn, "--project-ref", REF, "--yes"],
+          { stdio: "inherit", env: { ...process.env, SUPABASE_ACCESS_TOKEN: token } },
+        );
+      } catch (error) {
+        log(`deploy failed for ${fn}: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
-  }
-  if (deployOnly) {
-    log("deploy-only done");
-    return;
+    if (deployOnly) {
+      log("deploy-only done");
+      return;
+    }
   }
 
   const headers = {
@@ -68,6 +72,12 @@ async function main() {
     return response.ok;
   };
   const quote = (value) => String(value).replace(/'/g, "''");
+
+  if (dropSetup) {
+    await sql("drop table if exists public.phase1a_setup;");
+    log("setup table dropped");
+    return;
+  }
 
   if (cleanup) {
     await sql(`

@@ -66,6 +66,9 @@ function cleanDart(content: string): string {
 /** Drift imports are not transitive; add the import when a screen uses helpers. */
 function ensureDriftImport(content: string): string {
   if (content.includes("package:drift/drift.dart")) return content;
+  // Only data-aware files need the drift import. A stray import in a widget
+  // file makes Column/Table ambiguous.
+  if (!content.includes("local_db.dart")) return content;
   const usesDrift = /\b(innerJoin|leftOuterJoin|customSelect|countAll)\b|\.(sum|lower|upper|avg|max|min)\b/;
   if (!usesDrift.test(content)) return content;
   const lines = content.split("\n");

@@ -33,6 +33,7 @@ import { seedFromSpec } from "./seedGeneric.ts";
 import { ensureTestFiles } from "./tests.ts";
 import { fixDetailRouteParams } from "./routes.ts";
 import { fixSignupHash } from "./auth.ts";
+import { removeStrayDriftImports } from "./cleanup.ts";
 import {
   createPlanSteps,
   editPlan,
@@ -41,7 +42,7 @@ import {
   updatePlanStep,
 } from "./plan.ts";
 
-type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready" | "i18n" | "seed" | "routes" | "auth";
+type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready" | "i18n" | "seed" | "routes" | "auth" | "cleanup";
 
 type AgentBody = {
   projectId?: string;
@@ -88,7 +89,8 @@ Deno.serve(withSentry("native-agent", async (req) => {
   const mode: AgentMode =
     body.mode === "repair" || body.mode === "step" || body.mode === "fail" ||
       body.mode === "edit" || body.mode === "ready" || body.mode === "i18n" ||
-      body.mode === "seed" || body.mode === "routes" || body.mode === "auth"
+      body.mode === "seed" || body.mode === "routes" || body.mode === "auth" ||
+      body.mode === "cleanup"
       ? body.mode
       : "generate";
   const prompt = String(body.prompt ?? "").slice(0, 4000);
@@ -361,6 +363,34 @@ Deno.serve(withSentry("native-agent", async (req) => {
         "Signup and login now use the same password hash, so a new account can sign in. " +
         "Build the APK when ready.",
       metadata: { runId, auth: changed },
+    });
+    return jsonResponse({ runId, changed });
+  }
+
+  // ── Remove stray Drift imports ───────────────────────────────────────
+  if (mode === "cleanup") {
+    const workspace = await loadProjectFiles(admin, projectId);
+    if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
+    const changed = removeStrayDriftImports(workspace);
+    if (changed.length === 0) return jsonResponse({ ok: true, changed: [] });
+    await saveProjectFiles(admin, projectId, userId, workspace);
+
+    const runId = await createNativeRun(admin, {
+      projectId,
+      userId,
+      prompt: "Remove stray Drift imports",
+      model: "cleanup",
+      specId: null,
+      stage: "edit",
+    });
+    await updateRun(admin, runId, { status: "code_ready", stage: "code_ready" });
+    await createPlanSteps(admin, projectId, runId, editPlan(`Cleaned ${changed.length} files`));
+    await addChatMessage(admin, {
+      projectId,
+      userId,
+      role: "assistant",
+      content: `Removed stray Drift imports from ${changed.join(", ")}. Build the APK when ready.`,
+      metadata: { runId, cleanup: changed },
     });
     return jsonResponse({ runId, changed });
   }

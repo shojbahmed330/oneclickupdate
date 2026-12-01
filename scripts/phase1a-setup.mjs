@@ -11,6 +11,8 @@ import { randomBytes } from "node:crypto";
 
 const REF = "iezlqsacshgxlgptqwhe";
 const FLAG = "scripts/phase1a.setup.json";
+const CLEANUP = "scripts/phase1a.cleanup.json";
+const DEPLOY = "scripts/phase1a.deploy.json";
 const API = `https://api.supabase.com/v1/projects/${REF}`;
 const ANON =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imllemxxc2Fjc2hneGxncHRxd2hlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3MDc4NzQsImV4cCI6MjA5MjI4Mzg3NH0.g53boZ9vCuWjk_FJHUOu0z4bXraho9NVy-KlJ0D1HVg";
@@ -20,8 +22,10 @@ function log(message) {
 }
 
 async function main() {
-  if (!existsSync(FLAG)) {
-    log("no setup flag; skipping");
+  const cleanup = existsSync(CLEANUP);
+  const deployOnly = existsSync(DEPLOY);
+  if (!existsSync(FLAG) && !cleanup && !deployOnly) {
+    log("no setup/deploy/cleanup flag; skipping");
     return;
   }
   const token = process.env.SUPABASE_ACCESS_TOKEN;
@@ -43,6 +47,10 @@ async function main() {
       log(`deploy failed for ${fn}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
+  if (deployOnly) {
+    log("deploy-only done");
+    return;
+  }
 
   const headers = {
     Authorization: `Bearer ${token}`,
@@ -60,6 +68,19 @@ async function main() {
     return response.ok;
   };
   const quote = (value) => String(value).replace(/'/g, "''");
+
+  if (cleanup) {
+    await sql(`
+delete from public.projects
+where user_id in (select id from auth.users where email like 'phase1a-%@oneclick.test');
+delete from auth.identities
+where user_id in (select id from auth.users where email like 'phase1a-%@oneclick.test');
+delete from auth.users where email like 'phase1a-%@oneclick.test';
+drop table if exists public.phase1a_setup;
+    `);
+    log("cleanup done");
+    return;
+  }
 
   const email = `phase1a-${Date.now()}@oneclick.test`;
   const password = `P1a!${randomBytes(9).toString("base64url")}`;

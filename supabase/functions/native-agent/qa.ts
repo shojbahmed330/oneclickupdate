@@ -137,6 +137,17 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
         file: path,
       });
     }
+    if (
+      path === "lib/features/signup/signup_screen.dart" &&
+      /0x811c9dc5/.test(content)
+    ) {
+      issues.push({
+        severity: "error",
+        code: "auth_hash",
+        message: "Signup must use the same password hash as login",
+        file: path,
+      });
+    }
     if (SECRET_PATTERNS.some((pattern) => pattern.test(content))) {
       issues.push({
         severity: "error",

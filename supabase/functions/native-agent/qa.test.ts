@@ -67,6 +67,16 @@ Deno.test("Riverpod's removed valueOrNull is rejected", () => {
   assertEquals(codes(result).includes("forbidden_api"), true);
 });
 
+Deno.test("signup must use the login password hash", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/signup/signup_screen.dart":
+      "class SignupScreen { String _hash(String v) { final h = 0x811c9dc5; return '$h'; } }\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("auth_hash"), true);
+});
+
 Deno.test("detail links must not use query-string ids", () => {
   const result = validateNativeProject(workspace({
     "lib/features/home/home_screen.dart":

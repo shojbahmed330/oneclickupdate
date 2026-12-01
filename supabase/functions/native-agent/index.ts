@@ -31,6 +31,7 @@ import { ensureI18n } from "./i18n.ts";
 import { seedEcommerce } from "./seedEcommerce.ts";
 import { ensureTestFiles } from "./tests.ts";
 import { fixDetailRouteParams } from "./routes.ts";
+import { fixSignupHash } from "./auth.ts";
 import {
   createPlanSteps,
   editPlan,
@@ -39,7 +40,7 @@ import {
   updatePlanStep,
 } from "./plan.ts";
 
-type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready" | "i18n" | "seed" | "routes";
+type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready" | "i18n" | "seed" | "routes" | "auth";
 
 type AgentBody = {
   projectId?: string;
@@ -86,7 +87,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
   const mode: AgentMode =
     body.mode === "repair" || body.mode === "step" || body.mode === "fail" ||
       body.mode === "edit" || body.mode === "ready" || body.mode === "i18n" ||
-      body.mode === "seed" || body.mode === "routes"
+      body.mode === "seed" || body.mode === "routes" || body.mode === "auth"
       ? body.mode
       : "generate";
   const prompt = String(body.prompt ?? "").slice(0, 4000);
@@ -320,6 +321,36 @@ Deno.serve(withSentry("native-agent", async (req) => {
         `Fixed ${changed.length} product/order links to use path parameters. ` +
         "No screen was regenerated; build the APK when ready.",
       metadata: { runId, routes: changed },
+    });
+    return jsonResponse({ runId, changed });
+  }
+
+  // ── Signup/login hash repair ─────────────────────────────────────────
+  if (mode === "auth") {
+    const workspace = await loadProjectFiles(admin, projectId);
+    if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
+    const changed = fixSignupHash(workspace);
+    if (changed.length === 0) return jsonResponse({ ok: true, changed: [] });
+    await saveProjectFiles(admin, projectId, userId, workspace);
+
+    const runId = await createNativeRun(admin, {
+      projectId,
+      userId,
+      prompt: "Fix the signup password hash",
+      model: "auth-fix",
+      specId: null,
+      stage: "edit",
+    });
+    await updateRun(admin, runId, { status: "code_ready", stage: "code_ready" });
+    await createPlanSteps(admin, projectId, runId, editPlan("Fixed signup password hash"));
+    await addChatMessage(admin, {
+      projectId,
+      userId,
+      role: "assistant",
+      content:
+        "Signup and login now use the same password hash, so a new account can sign in. " +
+        "Build the APK when ready.",
+      metadata: { runId, auth: changed },
     });
     return jsonResponse({ runId, changed });
   }

@@ -1,0 +1,161 @@
+# Phase 1B — Design system + screen contracts (slice 1.1 report)
+
+**Date:** 2026-12-02
+**Scope:** the first slice of `2026-12-02-design-system-screen-blueprints-plan.md`:
+tokens, theme, bundled fonts, the eight core primitives, goldens, and the
+screen-contract plumbing in the native agent.
+**Build gate:** unchanged. Generation/edits still end at `code_ready`; an APK
+is built only when the user presses Build APK or explicitly asks.
+
+---
+
+## 1. What is now in the pinned base
+
+All new projects are seeded from `native/flutter_base` through
+`supabase/functions/_shared/nativeBase.ts` (25 text files). The design system
+is part of the base, not generated per app.
+
+### Tokens (`lib/design_system/app_tokens.dart`)
+
+- Spacing: 4, 8, 12, 16, 24, 32, 40, 48.
+- Radius: 8, 12, 16, 24, pill.
+- Sizes: 48 dp tap target, button heights 40/48/56, content 720, form 520.
+- Motion: 120/200/300 ms.
+- Breakpoints: 600 / 900 dp.
+- Semantic colours: success, warning, info (light + dark as a
+  `ThemeExtension`), with `AppSemanticColors.of(context)`.
+- `AppTint.fromHex` for database tint values, with a safe fallback.
+
+### Theme (`lib/design_system/app_theme.dart`)
+
+- Built from a per-app `seedColor`; light and dark.
+- Bundled **NotoSans** with **NotoSansBengali** fallback for every text style.
+- App bar, inputs, buttons, cards, dividers, chips and snackbars themed once.
+- Taller line heights for Bangla/English readability.
+- `lib/app/theme.dart` now delegates to `buildAppTheme`; `kSeedColor` is still
+  the single per-app knob.
+
+### Fonts
+
+- `assets/fonts/NotoSans-Variable.ttf` (2.0 MB)
+- `assets/fonts/NotoSansBengali-Variable.ttf` (0.46 MB)
+- OFL licences included.
+- Declared in `pubspec.yaml` (`families: NotoSans`, `NotoSansBengali`).
+- The same files were added to the external build repo
+  (`shojbahmed330/-buildapk`, commit `2de8d1b`) so cloud APK builds can
+  resolve the font assets.
+
+### Primitives (`lib/design_system/components/`)
+
+| Component | Purpose |
+| --- | --- |
+| `AppScaffold` | page shell, safe area, max width, optional bottom bar |
+| `AppButton` | primary/secondary/tertiary/danger, 3 sizes, icon, loading, full width |
+| `AppTextField` | label, hint, icons, validation error, helper text |
+| `AppCard` | tappable surface, optional image and trailing widget |
+| `AppSectionHeader` | title, subtitle, trailing action |
+| `AppEmptyState` | icon, title, message, CTA |
+| `AppErrorState` | readable message + retry |
+| `AppLoading` / `AppSkeleton` | spinner and static skeleton lines |
+
+- Barrel: `lib/design_system/design_system.dart`.
+- `lib/core/widgets/app_scaffold.dart` is now a compatibility re-export, so
+  existing generated screens keep compiling.
+
+---
+
+## 2. UI guideline skill
+
+- Repo guideline: `native/prompts/design-system.md` — hierarchy, spacing,
+  type, colour, component usage, states, motion, accessibility, contract
+  checklist and anti-patterns.
+- OpenCode skill: `oneclick-ui` (global skill) points at the guideline and the
+  non-negotiable rules. It is available to future coding sessions.
+
+---
+
+## 3. Screen contracts in the native agent
+
+The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
+`saas`, `finance`, `social`, `custom`) and each screen carries a contract:
+
+```json
+{
+  "key": "cart",
+  "label": "Cart",
+  "route": "/cart",
+  "sections": ["appBar", "itemList", "checkoutBar"],
+  "states": ["loading", "empty", "error", "content"],
+  "actions": ["Change quantity", "Checkout -> /checkout"],
+  "navigation": ["/checkout"],
+  "tests": ["empty cart offers browse"],
+  "data": ["cart_items"]
+}
+```
+
+- `prompt.ts`: blueprint lists for the six archetypes, contract fields and
+  detail-route rule (`/detail/:id`, never `?id=`).
+- `step.ts`: the screen prompt receives the contract JSON and must implement
+  every section/state/action, use design-system components and tokens, and
+  avoid raw colours/text styles.
+- Router prompt: constructor calls must match the screen classes; detail
+  screens read `GoRouterState` themselves.
+- `qa.ts`: raw `Colors.*` / `Color(0x...)` in `lib/features/` is an error;
+  raw `TextStyle(fontSize:)` and a missing design-system import are warnings.
+- `src/lib/native/types.ts` mirrors the new fields; the screen cap was raised
+  from 8 to 30 to match the backend (12–25 recommended).
+
+---
+
+## 4. Verification (local)
+
+| Check | Result |
+| --- | --- |
+| `flutter analyze` (base) | 1 info (`use_super_parameters` in existing `local_db.dart`), 0 errors/warnings |
+| `flutter test` (base) | 11 passed, 2 skipped (goldens are opt-in) |
+| Golden regeneration | 2 goldens generated and inspected (light EN, dark BN) |
+| `npx deno check` (native-agent) | pass |
+| `deno test` (native-agent) | **55 passed, 0 failed** |
+| `npx tsc --noEmit` | pass |
+| `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
+
+Golden files:
+
+- `native/flutter_base/test/golden/goldens/design_system_light.png`
+- `native/flutter_base/test/golden/goldens/design_system_dark_bn.png`
+
+Regenerate with:
+
+```bash
+cd native/flutter_base
+GOLDENS=1 flutter test --update-goldens test/golden/design_system_golden_test.dart
+```
+
+Goldens are opt-in because the cloud build runs `flutter test` on Linux; local
+Windows goldens would otherwise fail the build.
+
+---
+
+## 5. What this proves
+
+- A generated app now starts from a real design language, not 15 unrelated
+  files: one scaffold, button, input, card, section header and state set.
+- Bangla and English render through bundled fonts, not the device default.
+- The spec carries a contract per screen, so "done" means sections, states and
+  actions implemented, not merely a file that compiles.
+- Raw colours in screens now fail the QA gate and are repaired before build.
+
+---
+
+## 6. Remaining in the phase
+
+1. Domain composites: ProductCard, OrderTile, CourseCard, LessonTile, QuizCard,
+   SlotTile, TransactionTile, MetricCard.
+2. Blueprint conformance tests + screenshot review, and enforce sections/actions
+   more strongly than the current prompt/QA.
+3. Regenerate ShopWave and StudyHub with the design system from scratch, then
+   compare before/after screenshots.
+4. Runtime QA: emulator install, per-route screenshots, tap checks, overflow
+   and text-scale checks; add-to-cart → checkout and enroll → quiz flows.
+5. Deploy the updated native-agent (deploy flag flow) and run one fresh
+   generation to confirm the design system reaches a new project end to end.

@@ -18,14 +18,23 @@ const BASE_CONTRACT = `Pinned Flutter base (do not re-scaffold):
 - lib/app/theme.dart exports kSeedColor and buildLightTheme/buildDarkTheme.
 - lib/core/i18n.dart: AppLocalizations.of(context).t('key'), with _en and _bn maps.
 - lib/core/storage/local_db.dart: Drift LocalDb + AppSettings table. Add tables and list them in @DriftDatabase(tables: [...]).
-- lib/core/widgets/app_scaffold.dart: shared Scaffold shell.
+- lib/design_system/design_system.dart: the one studio design system (tokens,
+  AppScaffold, AppButton, AppTextField, AppCard, AppSectionHeader,
+  AppEmptyState, AppErrorState, AppLoading, AppSkeleton).
+- lib/core/widgets/app_scaffold.dart: compatibility re-export of AppScaffold.
 - lib/features/home/home_screen.dart: first screen.
 
 Professional rules:
 - Build 12-25 screens for a professional app. Auth, home, search/list, detail,
   form, profile, settings and the app-specific flows. No filler screens.
-- One design language: Material 3 colorScheme, one spacing scale, one card
-  style, one button style. Never hardcode a colour; use colorScheme.
+- Import '../../design_system/design_system.dart' in every screen file. Use
+  AppScaffold for the page shell, AppButton for buttons, AppTextField for
+  inputs, AppCard for surfaces, AppSectionHeader for sections and
+  AppEmptyState/AppErrorState/AppLoading for the non-content states.
+- Use AppSpacing/AppRadius/AppSizes for spacing and sizes, and
+  Theme.of(context).colorScheme / textTheme for colour and type.
+- Never hardcode a colour (Colors.* or Color(0x...)), never write raw
+  TextStyle(fontSize: ...) and never use magic EdgeInsets values.
 - Every data screen has loading, empty, error and success states.
 - Reuse private widgets inside the file; put genuinely shared widgets in
   lib/core/widgets/ only when a later screen can import them.
@@ -54,11 +63,13 @@ current in the workspace: do NOT call read_file on router.dart, i18n.dart,
 local_db.dart, home_screen.dart or app.dart. Read at most two other files.
 1. Create one file per spec screen: the first screen in home_screen.dart,
    the rest under lib/features/<screen-key-with-underscores>/.
-2. Add Drift tables for the spec data models (local storage).
-3. Rewrite lib/app/router.dart with every route.
-4. Rewrite lib/core/i18n.dart with every label (_en and _bn).
-5. Wire real state with Riverpod; seed demo data only when it helps.
-6. Call done_native with a one-line summary when the app is complete.
+2. Implement each screen contract: its sections, data, states, actions and
+   navigation. A contract action must navigate, save data or change state.
+3. Add Drift tables for the spec data models (local storage).
+4. Rewrite lib/app/router.dart with every route.
+5. Rewrite lib/core/i18n.dart with every label (_en and _bn).
+6. Wire real state with Riverpod; seed demo data only when it helps.
+7. Call done_native with a one-line summary when the app is complete.
 Your result must create or change at least one file under lib/features/;
 returning the base shell unchanged is a failure.`;
 

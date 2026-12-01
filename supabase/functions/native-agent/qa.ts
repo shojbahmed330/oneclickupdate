@@ -156,6 +156,35 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
         file: path,
       });
     }
+    if (path.startsWith("lib/features/") && path.endsWith(".dart")) {
+      const rawColors = [...content.matchAll(/\bColors\.([A-Za-z]+)/g)]
+        .map((match) => match[1])
+        .filter((name) => name !== "transparent");
+      if (rawColors.length > 0 || /Color\(0x[0-9a-fA-F]{6,8}\)/.test(content)) {
+        issues.push({
+          severity: "error",
+          code: "ds_raw_color",
+          message: "Screens must use Theme.of(context).colorScheme, not raw Colors/Color values",
+          file: path,
+        });
+      }
+      if (/TextStyle\s*\(\s*fontSize:/.test(content)) {
+        issues.push({
+          severity: "warning",
+          code: "ds_raw_text_style",
+          message: "Use Theme.of(context).textTheme instead of a raw TextStyle(fontSize:)",
+          file: path,
+        });
+      }
+      if (!content.includes("design_system/design_system.dart")) {
+        issues.push({
+          severity: "warning",
+          code: "ds_missing_import",
+          message: "Screens should compose the design system (design_system/design_system.dart)",
+          file: path,
+        });
+      }
+    }
     if (/\b(TODO|FIXME)\b/.test(content)) {
       issues.push({
         severity: "warning",

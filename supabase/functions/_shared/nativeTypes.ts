@@ -7,6 +7,7 @@ export type AppSpec = {
   packageId: string;
   language: string;
   category: string;
+  archetype?: string;
   description: string;
   theme: {
     seedColor: string;
@@ -20,6 +21,14 @@ export type AppSpec = {
     route: string;
     components: string[];
     data: string[];
+    /** Screen contract: required layout sections, e.g. ["appBar","list","checkoutBar"]. */
+    sections?: string[];
+    /** Required UI states, e.g. ["loading","empty","error","content"]. */
+    states?: string[];
+    /** Required actions, e.g. ["Add to cart", "Checkout -> /checkout"]. */
+    actions?: string[];
+    navigation?: string[];
+    tests?: string[];
   }>;
   dataModels: Array<{
     name: string;

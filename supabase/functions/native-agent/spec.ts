@@ -33,6 +33,11 @@ const screenSchema = z.object({
   route: z.string().regex(/^\/[A-Za-z0-9\-/:_]*$/),
   components: z.array(z.string()).default([]),
   data: z.array(z.string()).default([]),
+  sections: z.array(z.string()).default([]),
+  states: z.array(z.string()).default([]),
+  actions: z.array(z.string()).default([]),
+  navigation: z.array(z.string()).default([]),
+  tests: z.array(z.string()).default([]),
 });
 
 const appSpecSchema = z.object({
@@ -41,6 +46,7 @@ const appSpecSchema = z.object({
   packageId: z.string().regex(PACKAGE_ID),
   language: z.string().min(2).max(20),
   category: z.string().min(1).max(80),
+  archetype: z.string().min(1).max(40).default("custom"),
   description: z.string().max(500).default(""),
   theme: z.object({
     seedColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -142,6 +148,19 @@ function withDefaults(input: Record<string, any>, prompt: string): AppSpec {
           ? screen.components.map(String)
           : [],
         data: Array.isArray(screen?.data) ? screen.data.map(String) : [],
+        sections: Array.isArray(screen?.sections)
+          ? screen.sections.map(String)
+          : [],
+        states: Array.isArray(screen?.states)
+          ? screen.states.map(String)
+          : [],
+        actions: Array.isArray(screen?.actions)
+          ? screen.actions.map(String)
+          : [],
+        navigation: Array.isArray(screen?.navigation)
+          ? screen.navigation.map(String)
+          : [],
+        tests: Array.isArray(screen?.tests) ? screen.tests.map(String) : [],
       };
     })
     : [];
@@ -162,6 +181,7 @@ function withDefaults(input: Record<string, any>, prompt: string): AppSpec {
       : toPackageId(appName),
     language,
     category: String(input.category ?? "general").slice(0, 80),
+    archetype: String(input.archetype ?? "custom").slice(0, 40),
     description: String(input.description ?? "").slice(0, 500),
     theme: {
       seedColor,

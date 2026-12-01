@@ -46,6 +46,49 @@ Deno.test("parseSpecJson fills identity and validates", () => {
   assertEquals(spec.screens.length, 1);
 });
 
+Deno.test("parseSpecJson keeps the archetype and screen contract", () => {
+  const spec = parseSpecJson(
+    JSON.stringify({
+      appName: "Shop Wave",
+      archetype: "commerce",
+      screens: [{
+        key: "cart",
+        label: "Cart",
+        purpose: "Review items before checkout",
+        route: "/cart",
+        sections: ["appBar", "itemList", "checkoutBar"],
+        states: ["loading", "empty", "error", "content"],
+        actions: ["Change quantity", "Checkout -> /checkout"],
+        navigation: ["/checkout"],
+        tests: ["empty cart offers browse"],
+        data: ["cart_items"],
+      }],
+    }),
+    "Build a shop",
+  );
+
+  assertEquals(spec.archetype, "commerce");
+  assertEquals(spec.screens[0].sections, ["appBar", "itemList", "checkoutBar"]);
+  assertEquals(spec.screens[0].actions?.length, 2);
+  assertEquals(spec.screens[0].navigation, ["/checkout"]);
+  assertEquals(spec.screens[0].tests?.length, 1);
+});
+
+Deno.test("screen contract arrays default to empty", () => {
+  const spec = parseSpecJson(
+    JSON.stringify({
+      appName: "Notes",
+      screens: [{ key: "home", label: "Home", purpose: "List notes", route: "/" }],
+    }),
+    "Build notes",
+  );
+
+  assertEquals(spec.archetype, "custom");
+  assertEquals(spec.screens[0].sections, []);
+  assertEquals(spec.screens[0].states, []);
+  assertEquals(spec.screens[0].actions, []);
+});
+
 Deno.test("parseSpecJson rejects junk", () => {
   let threw = false;
   try {

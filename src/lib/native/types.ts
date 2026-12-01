@@ -15,6 +15,7 @@ export const appSpecSchema = z.object({
     ),
   language: z.string().min(2).max(20),
   category: z.string().min(1).max(80),
+  archetype: z.string().min(1).max(40).default("custom"),
   description: z.string().max(500).default(""),
   theme: z.object({
     seedColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
@@ -30,10 +31,15 @@ export const appSpecSchema = z.object({
         route: z.string().regex(/^\/[A-Za-z0-9\-/:_]*$/),
         components: z.array(z.string()).default([]),
         data: z.array(z.string()).default([]),
+        sections: z.array(z.string()).default([]),
+        states: z.array(z.string()).default([]),
+        actions: z.array(z.string()).default([]),
+        navigation: z.array(z.string()).default([]),
+        tests: z.array(z.string()).default([]),
       }),
     )
     .min(1)
-    .max(8),
+    .max(30),
   dataModels: z
     .array(
       z.object({

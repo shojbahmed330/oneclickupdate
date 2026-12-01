@@ -178,6 +178,14 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     const index = input.step - screenStart;
     const target = screenTarget(input.spec, index);
     try {
+      const contract = {
+        sections: target.screen.sections ?? [],
+        states: target.screen.states ?? [],
+        actions: target.screen.actions ?? [],
+        navigation: target.screen.navigation ?? [],
+        data: target.screen.data ?? [],
+        tests: target.screen.tests ?? [],
+      };
       let dart: string | null = null;
       let last = "";
       for (const model of [models.primary, models.fallback]) {
@@ -194,15 +202,21 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
                   `Define class ${target.className} (StatelessWidget, StatefulWidget or ConsumerWidget).\n` +
                   `Screen: ${target.screen.label} — ${target.screen.purpose}. ` +
                   `Route: ${target.screen.route}.\n` +
-                  "Use AppScaffold from ../../core/widgets/app_scaffold.dart, Material 3, " +
-                  "SafeArea/scrollable bodies. Use the Drift database (localDb) from " +
-                  "../../core/storage/local_db.dart for user data: query rows and insert/update " +
-                  "through localDb. Do not keep a static/demo list. The current local_db.dart " +
-                  "is in the system prompt, so use its real table names.\n" +
-                  "Implement loading, empty, error and success states for data screens. " +
+                  `Screen contract (implement every item): ${JSON.stringify(contract)}\n` +
+                  "Import '../../design_system/design_system.dart' and use AppScaffold for the " +
+                  "page shell, AppButton for buttons, AppTextField for inputs, AppCard for " +
+                  "surfaces, AppSectionHeader for sections and AppEmptyState/AppErrorState/" +
+                  "AppLoading for the non-content states. Use AppSpacing/AppRadius/AppSizes " +
+                  "and Theme.of(context).colorScheme/textTheme. No raw Colors.*, Color(0x...), " +
+                  "TextStyle(fontSize:) or magic EdgeInsets values.\n" +
+                  "Use the Drift database (localDb) from ../../core/storage/local_db.dart for " +
+                  "user data: query rows and insert/update through localDb. Do not keep a " +
+                  "static/demo list. The current local_db.dart is in the system prompt, so use " +
+                  "its real table names.\n" +
+                  "Implement loading, empty, error and content states for data screens. " +
                   "Every button, tap and form action must navigate, save data or change state; " +
-                  "no dead buttons.\n" +
-                  "Use go_router for navigation if needed. Keep it under 160 lines.\n" +
+                  "no dead buttons. Use go_router path parameters for detail screens.\n" +
+                  "Keep it under 160 lines.\n" +
                   "Return the raw Dart source only, no markdown." +
                   (attempt > 0
                     ? " The previous answer was empty or not a Dart class; return the whole file now."
@@ -282,7 +296,12 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
                 content:
                   "Rewrite lib/app/router.dart only. Keep the appRouterProvider shape. " +
                   "Import flutter_riverpod and go_router. Routes:\n" + routes +
-                  "\nReturn the raw Dart source only, no markdown. Keep it under 120 lines." +
+                  "\nConstructor calls must match the screen classes exactly: a screen with no " +
+                  "constructor parameters is built as const X(); never pass pathParameters to a " +
+                  "screen that does not declare that parameter. Detail screens read " +
+                  "GoRouterState.of(context).pathParameters themselves. Use path parameters " +
+                  "('/detail/:id'), never query strings.\n" +
+                  "Return the raw Dart source only, no markdown. Keep it under 120 lines." +
                   (attempt > 0 ? " Return the whole router file now." : ""),
               },
             ],

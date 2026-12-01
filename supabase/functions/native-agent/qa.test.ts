@@ -117,6 +117,38 @@ Deno.test("generated .g.dart files in the workspace are errors", () => {
   assertEquals(codes(result).includes("generated_file"), true);
 });
 
+Deno.test("raw colours in screens are rejected", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "const accent = Colors.deepPurple;\nconst card = Color(0xFF112233);\nclass HomeScreen {}\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("ds_raw_color"), true);
+});
+
+Deno.test("transparent is allowed and design-system screens pass", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "import '../../design_system/design_system.dart';\n" +
+      "class HomeScreen { final shade = Colors.transparent; final shell = AppScaffold; }\n",
+  }));
+
+  assertEquals(result.ok, true);
+  assertEquals(codes(result).includes("ds_missing_import"), false);
+});
+
+Deno.test("raw text styles and missing design-system import are warnings", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "class HomeScreen { final style = TextStyle(fontSize: 22); }\n",
+  }));
+
+  assertEquals(result.ok, true);
+  assertEquals(codes(result).includes("ds_raw_text_style"), true);
+  assertEquals(codes(result).includes("ds_missing_import"), true);
+});
+
 Deno.test("the untouched base placeholder app is rejected", () => {
   const result = validateNativeProject(workspace({
     "lib/features/home/home_screen.dart":

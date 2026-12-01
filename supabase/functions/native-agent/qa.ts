@@ -1,6 +1,8 @@
 // Pre-build QA gate for generated native projects. Errors block the run;
 // warnings are recorded but do not stop the build.
 
+import { missingKeys } from "./i18nKeys.ts";
+
 export type QaIssue = {
   severity: "error" | "warning";
   code: string;
@@ -166,6 +168,17 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
           message:
             `Localization keys differ. Missing in bn: ${missingBn.join(", ") || "none"}. ` +
             `Missing in en: ${missingEn.join(", ") || "none"}.`,
+          file: "lib/core/i18n.dart",
+        });
+      }
+      const coverage = missingKeys(files);
+      if (coverage.length > 0) {
+        issues.push({
+          severity: "error",
+          code: "i18n_coverage",
+          message:
+            `Missing translations for ${coverage.length} screen keys: ` +
+            `${coverage.slice(0, 8).join(", ")}${coverage.length > 8 ? ` (+${coverage.length - 8} more)` : ""}`,
           file: "lib/core/i18n.dart",
         });
       }

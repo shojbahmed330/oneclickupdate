@@ -17,11 +17,17 @@ class AppSettings extends Table {
 class LocalDb extends _$LocalDb {
   LocalDb() : super(driftDatabase(name: 'oneclick_app'));
 
+  /// Test-only constructor so widget tests can use an in-memory database.
+  LocalDb.forTesting(QueryExecutor executor) : super(executor);
+
   @override
   int get schemaVersion => 1;
 }
 
 LocalDb? _instance;
+
+/// Test-only override for the lazy singleton.
+void useTestLocalDb(LocalDb db) => _instance = db;
 
 /// Lazily opened so app startup (and widget tests) never touches disk.
 LocalDb get localDb => _instance ??= LocalDb();

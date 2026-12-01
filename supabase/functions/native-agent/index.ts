@@ -27,14 +27,18 @@ import {
 import { runNativeAgent } from "./runNativeAgent.ts";
 import { runDirectStep, runRepairStep } from "./step.ts";
 import { applyEdit, EditUnsupported } from "./edit.ts";
+import { ensureI18n } from "./i18n.ts";
+import { seedEcommerce } from "./seedEcommerce.ts";
+import { ensureTestFiles } from "./tests.ts";
 import {
   createPlanSteps,
+  editPlan,
   generationPlan,
   planKeyForStep,
   updatePlanStep,
 } from "./plan.ts";
 
-type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready";
+type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready" | "i18n" | "seed";
 
 type AgentBody = {
   projectId?: string;
@@ -80,7 +84,8 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
   const mode: AgentMode =
     body.mode === "repair" || body.mode === "step" || body.mode === "fail" ||
-      body.mode === "edit" || body.mode === "ready"
+      body.mode === "edit" || body.mode === "ready" || body.mode === "i18n" ||
+      body.mode === "seed"
       ? body.mode
       : "generate";
   const prompt = String(body.prompt ?? "").slice(0, 4000);
@@ -159,6 +164,125 @@ Deno.serve(withSentry("native-agent", async (req) => {
       }
       return jsonResponse({
         error: "edit_failed",
+        message: error instanceof Error ? error.message : String(error),
+      }, 500);
+    }
+  }
+
+  // ── Localization repair for an existing project ──────────────────────
+  if (mode === "i18n") {
+    const { data: specRow } = await admin
+      .from("app_specs")
+      .select("spec")
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (!specRow?.spec) return jsonResponse({ error: "Not a native project" }, 400);
+    const workspace = await loadProjectFiles(admin, projectId);
+    if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
+
+    const spec = specRow.spec as Record<string, unknown>;
+    const result = await ensureI18n(workspace, fetch, {
+      appName: String(spec.appName ?? ""),
+      category: String(spec.category ?? ""),
+      description: String(spec.description ?? ""),
+    });
+    const testFiles = ensureTestFiles(workspace, { ecommerce: false });
+    if (result.added === 0 && testFiles.length === 0) {
+      return jsonResponse({ ok: true, added: 0, missing: result.missing });
+    }
+    await saveProjectFiles(admin, projectId, userId, workspace);
+
+    const runId = await createNativeRun(admin, {
+      projectId,
+      userId,
+      prompt: "Add missing translations",
+      model: "i18n",
+      specId: null,
+      stage: "edit",
+    });
+    await updateRun(admin, runId, {
+      status: "code_ready",
+      stage: "code_ready",
+      tokens: result.tokens,
+      cost_estimate: Number(result.cost.toFixed(6)),
+    });
+    await createPlanSteps(
+      admin,
+      projectId,
+      runId,
+      editPlan(
+        result.added > 0
+          ? `Added ${result.added} translations`
+          : "Added the i18n coverage test",
+      ),
+    );
+    await addChatMessage(admin, {
+      projectId,
+      userId,
+      role: "assistant",
+      content:
+        (result.added > 0
+          ? `Added ${result.added} missing translations to English and Bangla. `
+          : "Added the i18n coverage test. ") +
+        (testFiles.length > 0 ? "Added a test that blocks missing keys. " : "") +
+        "No screen was regenerated; build the APK when you are ready.",
+      metadata: { runId, i18n: true },
+    });
+    return jsonResponse({ runId, added: result.added, missing: result.missing.length });
+  }
+
+  // ── Demo seed for the e-commerce archetype ───────────────────────────
+  if (mode === "seed") {
+    const { data: specRow } = await admin
+      .from("app_specs")
+      .select("spec")
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (!specRow?.spec) return jsonResponse({ error: "Not a native project" }, 400);
+    const workspace = await loadProjectFiles(admin, projectId);
+    if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
+
+    try {
+      const result = seedEcommerce(workspace);
+      if (result.changed.length === 0) {
+        return jsonResponse({ ok: true, products: 0 });
+      }
+      await saveProjectFiles(admin, projectId, userId, workspace);
+
+      const runId = await createNativeRun(admin, {
+        projectId,
+        userId,
+        prompt: "Seed the demo catalogue",
+        model: "seed",
+        specId: null,
+        stage: "edit",
+      });
+      await updateRun(admin, runId, {
+        status: "code_ready",
+        stage: "code_ready",
+      });
+      await createPlanSteps(
+        admin,
+        projectId,
+        runId,
+        editPlan(`Seeded ${result.products} demo products`),
+      );
+      await addChatMessage(admin, {
+        projectId,
+        userId,
+        role: "assistant",
+        content:
+          `Added ${result.products} demo products, four categories and a demo account ` +
+          "(demo@shopwave.app / password). The screens are unchanged; build the APK when ready.",
+        metadata: { runId, seed: true },
+      });
+      return jsonResponse({ runId, products: result.products, changed: result.changed });
+    } catch (error) {
+      if (error instanceof EditUnsupported) {
+        return jsonResponse({ error: "seed_unavailable", message: error.message }, 422);
+      }
+      return jsonResponse({
+        error: "seed_failed",
         message: error instanceof Error ? error.message : String(error),
       }, 500);
     }

@@ -67,6 +67,16 @@ Deno.test("Riverpod's removed valueOrNull is rejected", () => {
   assertEquals(codes(result).includes("forbidden_api"), true);
 });
 
+Deno.test("every t() key must exist in both localization maps", () => {
+  const result = validateNativeProject(workspace({
+    "lib/features/home/home_screen.dart":
+      "class HomeScreen { final label = t('home.missing'); }\n",
+  }));
+
+  assertEquals(result.ok, false);
+  assertEquals(codes(result).includes("i18n_coverage"), true);
+});
+
 Deno.test("i18n maps must contain the same keys", () => {
   const result = validateNativeProject(workspace({
     "lib/core/i18n.dart":

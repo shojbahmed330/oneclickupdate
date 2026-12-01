@@ -8,6 +8,7 @@ import { describeQaErrors, validateNativeProject } from "./qa.ts";
 import { buildFlutterSystemPrompt } from "./prompts/flutter.ts";
 import { assertWritablePath, type Workspace } from "./tools/fs.ts";
 import { callDirect, parseFilePayload, pascal } from "./direct.ts";
+import { ensureI18n } from "./i18n.ts";
 
 export type StepInput = {
   workspace: Workspace;
@@ -138,7 +139,8 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
               JSON.stringify(input.spec.dataModels, null, 2) +
               "\nUse @DriftDatabase(tables: [AppSettings, ...]) and schemaVersion 1.\n" +
               "Map text -> TextColumn, integer -> IntColumn, boolean -> BoolColumn, " +
-              "datetime -> DateTimeColumn. Return raw Dart only.",
+              "datetime -> DateTimeColumn. Keep the LocalDb.forTesting constructor and " +
+              "the useTestLocalDb helper. Return raw Dart only.",
           },
         ],
         input.fetchImpl,
@@ -335,9 +337,17 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     const dbError = qa.ok ? persistenceError(input) : null;
     let reason = dbError ?? describeQaErrors(qa);
 
+    const i18n = await ensureI18n(input.workspace, input.fetchImpl, {
+      appName: String(input.spec.appName ?? ""),
+      category: String(input.spec.category ?? ""),
+      description: String(input.spec.description ?? ""),
+    });
+    tokens += i18n.tokens;
+    cost += i18n.cost;
+
     // Known mechanical fixes: Riverpod 3 removed AsyncValue.valueOrNull, and
     // Drift imports are not transitive.
-    let replaced = 0;
+    let replaced = i18n.added > 0 ? 1 : 0;
     for (const [path, content] of input.workspace) {
       const next = ensureDriftImport(content).replace(/\.valueOrNull\b/g, ".value");
       if (next !== content) {

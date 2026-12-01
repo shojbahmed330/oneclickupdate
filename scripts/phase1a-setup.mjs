@@ -48,32 +48,23 @@ async function main() {
     Authorization: `Bearer ${token}`,
     "Content-Type": "application/json",
   };
-
-  let serviceKey = "";
-  for (const path of [`${API}/api-keys?reveal=true`, `${API}/api-keys`]) {
-    try {
-      const response = await fetch(path, { headers });
-      if (!response.ok) continue;
-      const keys = await response.json();
-      const service = keys.find((key) =>
-        String(key?.name ?? key?.id ?? "").toLowerCase().includes("service")
-      );
-      serviceKey = service?.api_key ?? service?.secret ?? "";
-      if (serviceKey) break;
-    } catch {
-      // try the next endpoint
+  const sql = async (query) => {
+    const response = await fetch(`${API}/database/query`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ query }),
+    });
+    if (!response.ok) {
+      log(`sql failed: ${response.status} ${(await response.text()).slice(0, 180)}`);
     }
-  }
-  if (!serviceKey) {
-    log("could not read the service_role key; stopping");
-    return;
-  }
+    return response.ok;
+  };
+  const quote = (value) => String(value).replace(/'/g, "''");
 
-  await fetch(`${API}/database/query`, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      query: `
+  const email = `phase1a-${Date.now()}@oneclick.test`;
+  const password = `P1a!${randomBytes(9).toString("base64url")}`;
+
+  await sql(`
 create table if not exists public.phase1a_setup (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now(),
@@ -85,12 +76,34 @@ alter table public.phase1a_setup enable row level security;
 drop policy if exists "phase1a anon read" on public.phase1a_setup;
 create policy "phase1a anon read" on public.phase1a_setup for select to anon using (true);
 delete from public.phase1a_setup;
-      `,
-    }),
-  });
+insert into public.phase1a_setup (email, password, note)
+values ('${quote(email)}', '${quote(password)}', 'functions deploy attempted');
+  `);
 
-  const email = `phase1a-${Date.now()}@oneclick.test`;
-  const password = `P1a!${randomBytes(9).toString("base64url")}`;
+  let serviceKey = "";
+  for (const path of [`${API}/api-keys?reveal=true`, `${API}/api-keys`]) {
+    try {
+      const response = await fetch(path, { headers });
+      if (!response.ok) {
+        log(`api-keys ${path} -> ${response.status}`);
+        continue;
+      }
+      const keys = await response.json();
+      const service = keys.find((key) =>
+        String(key?.name ?? key?.id ?? "").toLowerCase().includes("service")
+      );
+      serviceKey = service?.api_key ?? service?.secret ?? "";
+      if (serviceKey) break;
+    } catch (error) {
+      log(`api-keys error: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (!serviceKey) {
+    await sql(`update public.phase1a_setup set note = 'service_role key unavailable' where email = '${quote(email)}';`);
+    log("could not read the service_role key; stopping");
+    return;
+  }
+
   let note = "functions deployed; test user created";
   try {
     const create = await fetch(`https://${REF}.supabase.co/auth/v1/admin/users`, {
@@ -103,26 +116,14 @@ delete from public.phase1a_setup;
       body: JSON.stringify({ email, password, email_confirm: true }),
     });
     if (!create.ok) {
-      note = `user create failed: ${create.status} ${(await create.text()).slice(0, 180)}`;
+      note = `user create failed: ${create.status} ${(await create.text()).slice(0, 220)}`;
     }
   } catch (error) {
     note = `user create error: ${error instanceof Error ? error.message : String(error)}`;
   }
 
-  try {
-    await fetch(`https://${REF}.supabase.co/rest/v1/phase1a_setup`, {
-      method: "POST",
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ email, password, note }),
-    });
-    log("setup row written");
-  } catch (error) {
-    log(`setup row failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
+  await sql(`update public.phase1a_setup set note = '${quote(note)}' where email = '${quote(email)}';`);
+  log("setup row written");
   log("done");
 }
 

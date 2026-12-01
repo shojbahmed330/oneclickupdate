@@ -16,6 +16,22 @@ import {
 import { repairRun } from "../native-agent/repair.ts";
 import { addChatMessage } from "../native-agent/persist.ts";
 
+/** First useful analyzer/build lines, so the chat shows the real failure. */
+function buildErrorDetail(error: unknown): string {
+  const first = Array.isArray(error) ? error[0] : null;
+  if (!first) return "unknown error";
+  const raw = String(first.raw ?? "");
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line: string) => line.trim())
+    .filter((line: string) =>
+      /error/i.test(line) && /\.dart|\.yaml|\.gradle/.test(line)
+    )
+    .slice(0, 3);
+  const detail = lines.length > 0 ? lines.join(" | ") : String(first.message ?? "");
+  return `${first.stage ?? "build"}: ${detail}`.slice(0, 900);
+}
+
 const EVENTS = new Set([
   "step_start",
   "step_done",
@@ -212,8 +228,7 @@ Deno.serve(withSentry("native-build-webhook", async (req) => {
       projectId: build.project_id,
       userId: build.user_id,
       role: "assistant",
-      content:
-        `Native build failed: ${plan.error?.[0]?.message ?? "unknown error"}`,
+      content: `Native build failed: ${buildErrorDetail(plan.error)}`,
       metadata: { runId: build.run_id ?? undefined, buildId: build.id },
     }).catch(() => {});
   }

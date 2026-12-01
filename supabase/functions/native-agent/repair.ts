@@ -4,6 +4,7 @@
 
 import { decideRepair, type RepairDecision } from "./repairPolicy.ts";
 import { readModelConfig } from "./models.ts";
+import { addChatMessage } from "./persist.ts";
 import { normalizeBuildRepo } from "../_shared/nativeBuild.ts";
 
 const TEST_STAGES = ["pub_get", "codegen", "analyze", "test", "lint"];
@@ -63,10 +64,26 @@ export async function repairRun(admin: any, runId: string): Promise<RepairDecisi
   });
 
   if (decision.action === "stop") {
+    const previous = Array.isArray(run.error) ? run.error : [];
+    const last = previous.slice(-1)[0];
+    const detail = last?.message
+      ? `${decision.reason}. Last build error: ${String(last.message).slice(0, 800)}`
+      : decision.reason;
     await admin.from("native_runs")
-      .update({ status: "failed", finished_at: new Date().toISOString() })
+      .update({
+        status: "failed",
+        error: [...previous, { stage, message: detail }].slice(-50),
+        finished_at: new Date().toISOString(),
+      })
       .eq("id", runId);
-    return decision;
+    await addChatMessage(admin, {
+      projectId: run.project_id,
+      userId: run.user_id,
+      role: "assistant",
+      content: `The build could not be repaired automatically: ${detail}`,
+      metadata: { runId },
+    }).catch(() => {});
+    return { ...decision, reason: detail };
   }
 
   const nextAttempt = Number(run.attempt ?? 1) + 1;

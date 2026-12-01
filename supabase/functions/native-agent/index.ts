@@ -410,7 +410,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
     const { data: run } = await admin
       .from("native_runs")
-      .select("id, project_id, user_id, status, generation_step, tokens, cost_estimate, prompt, error")
+      .select("id, project_id, user_id, status, attempt, generation_step, tokens, cost_estimate, prompt, error")
       .eq("id", runId)
       .maybeSingle();
     if (!run) return jsonResponse({ error: "Run not found" }, 404);
@@ -441,10 +441,56 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
     if (mode === "ready") {
       if (run.status === "ready") return jsonResponse({ ok: true });
+      const wasRepairing = run.status === "repairing";
       await updateRun(admin, runId, {
         status: "code_ready",
         stage: "code_ready",
       });
+
+      // The user already approved an APK build; a repair of that build is a
+      // retry of the same approval, not a new automatic build.
+      if (wasRepairing) {
+        await updatePlanStep(admin, runId, "build", {
+          status: "running",
+          detail: "Rebuilding after repair",
+        });
+        let rebuilt = false;
+        try {
+          const response = await fetch(
+            `${supabaseUrl}/functions/v1/trigger-native-build`,
+            {
+              method: "POST",
+              headers: {
+                "content-type": "application/json",
+                "x-native-internal-secret": Deno.env.get("NATIVE_INTERNAL_SECRET") ?? "",
+              },
+              body: JSON.stringify({
+                projectId: run.project_id,
+                runId,
+                userId: run.user_id,
+                attempt: Number(run.attempt ?? 1),
+              }),
+            },
+          );
+          rebuilt = response.ok;
+          if (!rebuilt) {
+            console.warn("auto rebuild failed", response.status, await response.text());
+          }
+        } catch (error) {
+          console.warn("auto rebuild failed", error);
+        }
+        await addChatMessage(admin, {
+          projectId,
+          userId,
+          role: "assistant",
+          content: rebuilt
+            ? "Repair applied. Rebuilding the APK…"
+            : "Repair applied. Press Build APK to rebuild.",
+          metadata: { runId, autoRebuild: rebuilt },
+        }).catch(() => {});
+        return jsonResponse({ ok: true, autoRebuild: rebuilt });
+      }
+
       await updatePlanStep(admin, runId, "build", {
         status: "pending",
         detail: "Waiting for your approval",
@@ -559,7 +605,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         : `gen:${Math.min(result.nextStep + 1, totalSteps)}/${totalSteps}`,
       tokens: result.tokens,
       cost_estimate: Number(result.cost.toFixed(6)),
-      status: "generating",
+      status: repair ? "repairing" : "generating",
     };
 
     if (result.fatal) {

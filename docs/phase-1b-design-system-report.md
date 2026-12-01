@@ -151,6 +151,8 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
+| Vercel deploy `b9640d7` | **success** (project-wise sizing + i18n repair) |
+| Vercel deploy `77604b3` | **success** (utility scope guard); flag removed in `dfa6c18` |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
 
@@ -250,6 +252,37 @@ versus **214,051 tokens / $0.0481** for the 15-screen StudyHub generation. A
 17-screen utility app would have cost roughly 4–5× the small run for screens
 the user did not need.
 
+### APK build failure and repair loop
+
+The visible APK failure was two problems stacked:
+
+1. The generation QA gate failed on a missing translation (`convert.to`).
+2. The APK build itself failed at `flutter analyze`. The repair agent rewrote
+   files, but the run was set back to `generating`/`code_ready`; no rebuild was
+   dispatched, so the same compile error survived. The UI said "Rebuilding the
+   APK…" while nothing was actually rebuilding.
+
+Fixes:
+
+- a repair run keeps `status: repairing` instead of being reset to
+  `generating`;
+- when a repair finishes, `mode: ready` now dispatches
+  `trigger-native-build` automatically — but only for a build the user already
+  approved, never for a fresh generation or edit;
+- the repair pass applies free mechanical fixes first: refresh design-system
+  files, remove stray Drift imports, fix router constructor/path params,
+  align the signup hash and replace `valueOrNull`;
+- a repair pass can fix up to 12 files, then the rebuild re-checks the real
+  analyzer;
+- if repairs stop, the chat now shows the **last build error**, not the generic
+  "Generation worker failed";
+- i18n is repaired before every QA/final QA, so a missing key can no longer
+  kill the run.
+
+The exact analyzer message for the user's project is in its "Full build
+details" log; that text is needed if the same compile error survives the new
+loop.
+
 ### i18n / APK failure fix
 
 The failed calculator build surfaced `i18n_coverage: Missing translations for
@@ -283,6 +316,8 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Deno tests (69) + `tsc` + web tests (6) pass
 - [x] Project-wise screen sizing + deterministic utility scope guard
 - [x] i18n gate auto-repairs missing keys before QA/final QA
+- [x] Repair runs auto-rebuild the user-approved APK (bounded retries)
+- [x] Mechanical build fixes run before the model; exact last error surfaced
 - [ ] Blueprint conformance/screenshot review
 - [ ] Regenerate ShopWave + StudyHub with the new base
 - [ ] Emulator runtime QA and flow tests

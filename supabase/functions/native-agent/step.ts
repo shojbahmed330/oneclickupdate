@@ -12,7 +12,8 @@ import { ensureI18n } from "./i18n.ts";
 import { missingKeys } from "./i18nKeys.ts";
 import { fixDetailRouteParams } from "./routes.ts";
 import { fixSignupHash } from "./auth.ts";
-import { fixNoArgRoutes } from "./cleanup.ts";
+import { fixNoArgRoutes, removeStrayDriftImports } from "./cleanup.ts";
+import { ensureDesignSystem } from "./persist.ts";
 
 export type StepInput = {
   workspace: Workspace;
@@ -474,6 +475,24 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
   let tokens = input.tokens;
   let cost = input.cost;
 
+  // Mechanical fixes first: they are free and cover the common build breaks.
+  let mechanical = 0;
+  if (ensureDesignSystem(input.workspace)) mechanical++;
+  mechanical += removeStrayDriftImports(input.workspace).length;
+  mechanical += fixNoArgRoutes(input.workspace).length;
+  mechanical += fixDetailRouteParams(input.workspace).length;
+  mechanical += fixSignupHash(input.workspace).length;
+  for (const [path, content] of input.workspace) {
+    const next = ensureDriftImport(content).replace(/\.valueOrNull\b/g, ".value");
+    if (next !== content) {
+      input.workspace.set(path, next);
+      mechanical++;
+    }
+  }
+  if (mechanical > 0) {
+    return { done: false, nextStep: 0, wrote: true, tokens, cost };
+  }
+
   const raw = JSON.stringify(input.errors ?? []);
   const errorLines = raw
     .split("\\n")
@@ -486,7 +505,7 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
     !path.endsWith(".g.dart") &&
     path !== "lib/main.dart"
   );
-  const files = found.slice(0, 8);
+  const files = found.slice(0, 12);
 
   if (files.length === 0) {
     return {

@@ -18,6 +18,7 @@ import {
   addChatMessage,
   createNativeRun,
   failRun,
+  ensureDesignSystem,
   loadProjectFiles,
   saveAppSpec,
   saveProjectFiles,
@@ -150,6 +151,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
     if (workspace.size === 0) {
       return jsonResponse({ error: "This project has no generated files yet." }, 400);
     }
+    ensureDesignSystem(workspace);
     try {
       const result = await applyEdit(admin, {
         projectId,
@@ -493,6 +495,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
     const workspace = await loadProjectFiles(admin, projectId);
     if (workspace.size === 0) seedBaseFiles(workspace);
+    ensureDesignSystem(workspace);
     const shellFiles = Object.fromEntries(
       SHELL_PATHS.map((path) => [path, workspace.get(path) ?? ""]),
     );

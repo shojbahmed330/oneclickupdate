@@ -129,6 +129,10 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
   raw `TextStyle(fontSize:)` and a missing design-system import are warnings.
 - `src/lib/native/types.ts` mirrors the new fields; the screen cap was raised
   from 8 to 30 to match the backend (12–25 recommended).
+- Existing projects are upgraded in place by `ensureDesignSystem`: missing
+  design-system files are added, `theme.dart` is rewired while keeping the
+  project's seed colour, and the font declarations are added to `pubspec.yaml`.
+  Generated screens are never overwritten.
 
 ---
 
@@ -140,7 +144,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | `flutter test` (base) | **28 passed, 3 skipped** (goldens are opt-in) |
 | Golden regeneration | 3 goldens generated and inspected (light EN, dark BN, composites) |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **58 passed, 0 failed** |
+| `deno test` (native-agent) | **59 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
@@ -188,7 +192,8 @@ Windows goldens would otherwise fail the build.
 - [x] Screen contract fields in AppSpec + frontend schema
 - [x] Screen prompt requires the design system and contract actions
 - [x] QA blocks raw colours in screens; warns on raw text styles
-- [x] Deno tests (58) + `tsc` + web tests (6) pass
+- [x] Existing projects upgraded in place (DS files, theme, fonts)
+- [x] Deno tests (59) + `tsc` + web tests (6) pass
 - [ ] Blueprint conformance/screenshot review
 - [ ] Regenerate ShopWave + StudyHub with the new base
 - [ ] Emulator runtime QA and flow tests

@@ -2,6 +2,8 @@ import { assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 
 import { NATIVE_BASE_FILES } from "../_shared/nativeBase.ts";
 import { buildFlutterSystemPrompt } from "./prompts/flutter.ts";
+import { ensureDesignSystem } from "./persist.ts";
+import type { Workspace } from "./tools/fs.ts";
 
 Deno.test("the pinned base ships the design system", () => {
   const required = [
@@ -43,6 +45,41 @@ Deno.test("the pinned pubspec bundles the Noto fonts", () => {
   assertEquals(pubspec.includes("NotoSansBengali-Variable.ttf"), true);
   assertEquals(pubspec.includes("family: NotoSans"), true);
   assertEquals(pubspec.includes("family: NotoSansBengali"), true);
+});
+
+Deno.test("an old project is upgraded without touching its screens", () => {
+  const home = "class HomeScreen { const HomeScreen(); }\n";
+  const workspace: Workspace = new Map([
+    [
+      "lib/app/theme.dart",
+      "import 'package:flutter/material.dart';\n" +
+      "const Color kSeedColor = Color(0xFF112233);\n" +
+      "ThemeData buildLightTheme() => ThemeData();\n",
+    ],
+    [
+      "pubspec.yaml",
+      "name: oneclick_app\n\nflutter:\n  uses-material-design: true\n",
+    ],
+    ["lib/features/home/home_screen.dart", home],
+  ]);
+
+  assertEquals(ensureDesignSystem(workspace), true);
+
+  assertEquals(workspace.get("lib/design_system/design_system.dart") !== undefined, true);
+  assertEquals(
+    workspace.get("lib/app/theme.dart")?.includes("design_system/app_theme.dart"),
+    true,
+  );
+  assertEquals(
+    workspace.get("lib/app/theme.dart")?.includes("0xFF112233"),
+    true,
+  );
+  assertEquals(
+    workspace.get("pubspec.yaml")?.includes("NotoSansBengali-Variable.ttf"),
+    true,
+  );
+  assertEquals(workspace.get("lib/features/home/home_screen.dart"), home);
+  assertEquals(ensureDesignSystem(workspace), false);
 });
 
 Deno.test("the generation prompt requires the design system", () => {

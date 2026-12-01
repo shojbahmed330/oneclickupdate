@@ -32,6 +32,78 @@ export function seedBaseFiles(workspace: Workspace): boolean {
   return true;
 }
 
+const FONT_BLOCK = `  fonts:
+    - family: NotoSans
+      fonts:
+        - asset: assets/fonts/NotoSans-Variable.ttf
+    - family: NotoSansBengali
+      fonts:
+        - asset: assets/fonts/NotoSansBengali-Variable.ttf`;
+
+function upgradedTheme(existing: string): string {
+  const seed = existing.match(/kSeedColor\s*=\s*Color\(0x([0-9A-Fa-f]{8})\)/);
+  const color = (seed?.[1] ?? "FF6750A4").toUpperCase();
+  return `import 'package:flutter/material.dart';
+
+import '../design_system/app_theme.dart';
+
+/// Default seed colour. The spec compiler can regenerate this file with the
+/// seed colour chosen for a project.
+const Color kSeedColor = Color(0x${color});
+
+ThemeData buildLightTheme() {
+  return buildAppTheme(seedColor: kSeedColor, brightness: Brightness.light);
+}
+
+ThemeData buildDarkTheme() {
+  return buildAppTheme(seedColor: kSeedColor, brightness: Brightness.dark);
+}
+`;
+}
+
+/**
+ * Upgrades a project created before the design system existed. It only adds
+ * missing base files and patches the theme/pubspec; it never overwrites a
+ * generated screen, so existing projects keep working.
+ */
+export function ensureDesignSystem(workspace: Workspace): boolean {
+  if (workspace.size === 0) return false;
+  let changed = false;
+
+  for (const [path, content] of Object.entries(NATIVE_BASE_FILES)) {
+    if (!path.startsWith("lib/design_system/")) continue;
+    if (!workspace.has(path)) {
+      workspace.set(path, content);
+      changed = true;
+    }
+  }
+
+  if (!workspace.has("lib/core/widgets/app_scaffold.dart")) {
+    const scaffold = NATIVE_BASE_FILES["lib/core/widgets/app_scaffold.dart"];
+    if (scaffold) {
+      workspace.set("lib/core/widgets/app_scaffold.dart", scaffold);
+      changed = true;
+    }
+  }
+
+  const theme = workspace.get("lib/app/theme.dart");
+  if (theme && !theme.includes("design_system/app_theme.dart")) {
+    workspace.set("lib/app/theme.dart", upgradedTheme(theme));
+    changed = true;
+  }
+
+  const pubspec = workspace.get("pubspec.yaml");
+  if (pubspec && !pubspec.includes("NotoSans-Variable.ttf")) {
+    workspace.set(
+      "pubspec.yaml",
+      `${pubspec.trimEnd()}\n\n  # Studio design-system fonts\n${FONT_BLOCK}\n`,
+    );
+    changed = true;
+  }
+
+  return changed;
+}
+
 export async function saveProjectFiles(
   admin: any,
   projectId: string,

@@ -57,10 +57,28 @@ is part of the base, not generated per app.
 | `AppEmptyState` | icon, title, message, CTA |
 | `AppErrorState` | readable message + retry |
 | `AppLoading` / `AppSkeleton` | spinner and static skeleton lines |
+| `AppBadge` | status pill with semantic tones |
+| `AppListTile` | standard 56/72 dp list row |
+| `AppImagePlaceholder` | deterministic missing-image tile |
 
 - Barrel: `lib/design_system/design_system.dart`.
 - `lib/core/widgets/app_scaffold.dart` is now a compatibility re-export, so
   existing generated screens keep compiling.
+
+### Domain composites (commerce + learning)
+
+| Component | File |
+| --- | --- |
+| `ProductCard` | `domain/commerce/product_card.dart` |
+| `PriceText` (grouping + currency) | `domain/commerce/price_text.dart` |
+| `OrderTile` | `domain/commerce/order_tile.dart` |
+| `CourseCard` | `domain/learning/course_card.dart` |
+| `LessonTile` | `domain/learning/lesson_tile.dart` |
+| `QuizCard` | `domain/learning/quiz_card.dart` |
+| `ProgressRing` | `domain/learning/progress_ring.dart` |
+
+All composites accept plain data/widgets (no Drift types), so any generated
+commerce or learning app can reuse them.
 
 ---
 
@@ -112,10 +130,11 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | Check | Result |
 | --- | --- |
 | `flutter analyze` (base) | 1 info (`use_super_parameters` in existing `local_db.dart`), 0 errors/warnings |
-| `flutter test` (base) | 11 passed, 2 skipped (goldens are opt-in) |
+| `flutter test` (base) | **21 passed, 2 skipped** (goldens are opt-in) |
 | Golden regeneration | 2 goldens generated and inspected (light EN, dark BN) |
 | `npx deno check` (native-agent) | pass |
 | `deno test` (native-agent) | **55 passed, 0 failed** |
+| Vercel deploy `141b583` | **success** (functions deployed) |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
 
@@ -149,13 +168,13 @@ Windows goldens would otherwise fail the build.
 
 ## 6. Remaining in the phase
 
-1. Domain composites: ProductCard, OrderTile, CourseCard, LessonTile, QuizCard,
-   SlotTile, TransactionTile, MetricCard.
+1. Remaining domain composites for booking/SaaS/finance (SlotTile,
+   TransactionTile, MetricCard, ActivityTile).
 2. Blueprint conformance tests + screenshot review, and enforce sections/actions
    more strongly than the current prompt/QA.
 3. Regenerate ShopWave and StudyHub with the design system from scratch, then
    compare before/after screenshots.
 4. Runtime QA: emulator install, per-route screenshots, tap checks, overflow
    and text-scale checks; add-to-cart → checkout and enroll → quiz flows.
-5. Deploy the updated native-agent (deploy flag flow) and run one fresh
+5. ~~Deploy the updated native-agent~~ done (`141b583`); still run one fresh
    generation to confirm the design system reaches a new project end to end.

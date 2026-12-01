@@ -165,6 +165,175 @@ void main() {
     expect(find.byIcon(Icons.search), findsOneWidget);
   });
 
+  testWidgets('AppImagePlaceholder shows an icon and label', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        const SizedBox(
+          width: 120,
+          height: 90,
+          child: AppImagePlaceholder(label: 'No cover'),
+        ),
+      ),
+    );
+
+    expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+    expect(find.text('No cover'), findsOneWidget);
+  });
+
+  testWidgets('AppBadge renders its label', (tester) async {
+    await tester.pumpWidget(
+      wrap(const AppBadge(label: 'Delivered', tone: AppBadgeTone.success)),
+    );
+
+    expect(find.text('Delivered'), findsOneWidget);
+  });
+
+  testWidgets('AppListTile fires taps', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      wrap(
+        AppListTile(
+          title: 'Notifications',
+          subtitle: 'Order updates',
+          onTap: () => taps++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Notifications'));
+    await tester.pump();
+
+    expect(taps, 1);
+  });
+
+  testWidgets('PriceText groups thousands and keeps the currency', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      wrap(const PriceText(amount: 1234567, currency: '৳ ')),
+    );
+
+    expect(find.text('৳ 1,234,567'), findsOneWidget);
+    expect(PriceText.format(999), '999');
+    expect(PriceText.format(1000), '1,000');
+    expect(PriceText.format(12.5), '12.50');
+  });
+
+  testWidgets('ProductCard shows title, price and add action', (tester) async {
+    var taps = 0;
+    var adds = 0;
+    await tester.pumpWidget(
+      wrap(
+        Center(
+          child: SizedBox(
+            width: 300,
+            child: ProductCard(
+              title: 'Wireless headphones',
+              price: 1299,
+              currency: '৳ ',
+              rating: 4.6,
+              onTap: () => taps++,
+              onAdd: () => adds++,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Wireless headphones'), findsOneWidget);
+    expect(find.text('৳ 1,299'), findsOneWidget);
+    expect(find.text('4.6'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.add_shopping_cart));
+    await tester.pump();
+    expect(adds, 1);
+
+    await tester.tap(find.text('Wireless headphones'));
+    await tester.pump();
+    expect(taps, 1);
+  });
+
+  testWidgets('OrderTile shows status and total', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        OrderTile(
+          orderNumber: 'Order #1042',
+          dateLabel: '2 Dec 2026',
+          totalLabel: '৳ 2,450',
+          statusLabel: 'Delivered',
+          statusTone: AppBadgeTone.success,
+        ),
+      ),
+    );
+
+    expect(find.text('Order #1042'), findsOneWidget);
+    expect(find.text('Delivered'), findsOneWidget);
+    expect(find.text('৳ 2,450'), findsOneWidget);
+  });
+
+  testWidgets('CourseCard shows progress and opens', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      wrap(
+        CourseCard(
+          title: 'Flutter basics',
+          subtitle: '12 lessons',
+          progress: 0.45,
+          onTap: () => taps++,
+        ),
+      ),
+    );
+
+    expect(find.text('Flutter basics'), findsOneWidget);
+    expect(find.text('45%'), findsOneWidget);
+
+    await tester.tap(find.text('Flutter basics'));
+    await tester.pump();
+    expect(taps, 1);
+  });
+
+  testWidgets('LessonTile marks completed lessons', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        const LessonTile(
+          index: 1,
+          title: 'Widgets',
+          duration: '8 min',
+          completed: true,
+        ),
+      ),
+    );
+
+    expect(find.text('Widgets'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+  });
+
+  testWidgets('QuizCard starts a quiz', (tester) async {
+    var starts = 0;
+    await tester.pumpWidget(
+      wrap(
+        QuizCard(
+          title: 'Widgets quiz',
+          questionCountLabel: '10 questions',
+          bestScoreLabel: 'Best: 80%',
+          onStart: () => starts++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Start'));
+    await tester.pump();
+
+    expect(starts, 1);
+    expect(find.text('Best: 80%'), findsOneWidget);
+  });
+
+  testWidgets('ProgressRing shows the percentage', (tester) async {
+    await tester.pumpWidget(wrap(const ProgressRing(value: 0.62)));
+
+    expect(find.text('62%'), findsOneWidget);
+  });
+
   testWidgets('theme exposes semantic colours and the studio font', (
     tester,
   ) async {

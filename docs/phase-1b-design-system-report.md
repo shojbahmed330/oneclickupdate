@@ -147,7 +147,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | 320 dp / 2x text scale | no overflow exception |
 | Golden regeneration | 6 goldens generated and inspected (primitives, composites, commerce, learning, calculator) |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **69 passed, 0 failed** |
+| `deno test` (native-agent) | **70 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
@@ -313,7 +313,7 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Screen prompt requires the design system and contract actions
 - [x] QA blocks raw colours in screens; warns on raw text styles
 - [x] Existing projects upgraded in place (DS files, theme, fonts)
-- [x] Deno tests (69) + `tsc` + web tests (6) pass
+- [x] Deno tests (70) + `tsc` + web tests (6) pass
 - [x] Project-wise screen sizing + deterministic utility scope guard
 - [x] i18n gate auto-repairs missing keys before QA/final QA
 - [x] Repair runs auto-rebuild the user-approved APK (bounded retries)

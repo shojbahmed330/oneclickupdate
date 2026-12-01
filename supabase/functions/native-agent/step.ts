@@ -601,6 +601,16 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
     }
   }
 
+  if (missingKeys(input.workspace).length > 0) {
+    const i18n = await ensureI18n(input.workspace, input.fetchImpl, {
+      appName: String(input.spec.appName ?? ""),
+      category: String(input.spec.category ?? ""),
+      description: String(input.spec.description ?? ""),
+    });
+    tokens += i18n.tokens;
+    cost += i18n.cost;
+  }
+
   const qa = validateNativeProject(input.workspace);
   return {
     done: qa.ok,

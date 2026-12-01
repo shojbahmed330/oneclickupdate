@@ -82,6 +82,25 @@ Deno.test("stale seed data and its main hook are removed", () => {
   assertEquals(workspace.get("lib/main.dart")?.includes("Future<void> main"), false);
 });
 
+Deno.test("the schema file keeps Drift's Column type", () => {
+  const workspace: Workspace = new Map([
+    [
+      "lib/core/storage/local_db.dart",
+      "import 'package:drift/drift.dart' hide Column;\n" +
+        "class AppSettings extends Table { Set<Column> get primaryKey => {}; }\n",
+    ],
+  ]);
+
+  fixDartWorkspace(workspace);
+
+  assertEquals(
+    workspace.get("lib/core/storage/local_db.dart")?.includes(
+      "import 'package:drift/drift.dart';",
+    ),
+    true,
+  );
+});
+
 Deno.test("workspace fixes skip the design-system base", () => {
   const workspace: Workspace = new Map([
     ["lib/features/home/home_screen.dart", "final t = item.titleEn;\n"],

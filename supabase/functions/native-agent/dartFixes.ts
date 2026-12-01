@@ -61,9 +61,17 @@ export function fixDartWorkspace(workspace: Workspace): string[] {
     if (path.startsWith("lib/design_system/")) continue;
     if (path.endsWith(".g.dart")) continue;
 
-    // Drift exports a Column class; every import must hide it.
+    // Drift exports a Column class; widget imports must hide it, but the
+    // schema file itself needs Drift's Column type.
     let next = content;
-    if (
+    const isSchema = path === "lib/core/storage/local_db.dart" ||
+      next.includes("extends Table");
+    if (isSchema) {
+      next = next.replace(
+        /import 'package:drift\/drift\.dart' hide Column;/g,
+        "import 'package:drift/drift.dart';",
+      );
+    } else if (
       next.includes("package:drift/drift.dart") &&
       !next.includes("drift.dart' hide Column")
     ) {
@@ -90,7 +98,10 @@ export function fixDartWorkspace(workspace: Workspace): string[] {
 
 /** Drift names the Quizzes data class "Quizze"; screens use "Quiz". */
 export function fixLocalDbSchema(content: string): string {
-  let next = content;
+  let next = content.replace(
+    /import 'package:drift\/drift\.dart' hide Column;/g,
+    "import 'package:drift/drift.dart';",
+  );
   if (!next.includes("@DataClassName('Quiz')")) {
     next = next.replace(
       /(^|\n)class\s+Quizzes\s+extends\s+Table/,

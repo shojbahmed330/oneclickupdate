@@ -82,6 +82,99 @@ const appSpecSchema = z.object({
   }),
 });
 
+const UTILITY_KEYWORDS = [
+  /calculator/i,
+  /ক্যালকুলেটর/,
+  /stopwatch/i,
+  /স্টপওয়াচ/,
+  /\btimer\b/i,
+  /টাইমার/,
+  /converter/i,
+  /কনভার্টার/,
+  /to-?do/i,
+  /টুডু|টু-ডু/,
+  /checklist/i,
+  /চেকলিস্ট/,
+  /\bcounter\b/i,
+  /কাউন্টার/,
+  /flashlight/i,
+  /ফ্ল্যাশলাইট/,
+  /\bcompass\b/i,
+  /কম্পাস/,
+  /\bqr\b|barcode|scanner/i,
+  /স্ক্যানার/,
+  /\bdice\b/i,
+  /ডাইস/,
+  /metronome|tuner/i,
+];
+
+const SCOPE_KINDS: Record<string, RegExp> = {
+  onboarding: /onboard|welcome|intro|splash/i,
+  auth: /log ?in|sign[-_ ]?up|register|auth|account/i,
+  profile: /profile|account/i,
+  settings: /settings|preferences/i,
+  about: /about|help|faq/i,
+  notifications: /notification/i,
+};
+
+const ASKED_EXTRAS: Record<string, RegExp> = {
+  onboarding: /onboard|welcome|intro|সূচনা|ওয়েলকাম/i,
+  auth: /log ?in|sign ?in|sign ?up|register|account|auth|লগইন|সাইনআপ|রেজিস্টার|অ্যাকাউন্ট/i,
+  profile: /profile|প্রোফাইল/i,
+  settings: /settings|preferences|সেটিংস/i,
+  about: /about|help|faq|সহায়তা|সম্পর্কে/i,
+  notifications: /notification|নোটিফিকেশন/i,
+};
+
+/** A utility prompt asks for one focused tool, not a multi-feature product. */
+export function isUtilityPrompt(prompt: string): boolean {
+  return UTILITY_KEYWORDS.some((pattern) => pattern.test(prompt));
+}
+
+/** An explicit "10 screens" wins over the automatic scope guard. */
+function hasExplicitScreenCount(prompt: string): boolean {
+  return /\b\d{1,2}\s*screens?\b/i.test(prompt) ||
+    /[০-৯]{1,2}\s*স্ক্রিন/.test(prompt);
+}
+
+function screenKind(screen: { key: string; label: string; purpose: string }) {
+  const text = `${screen.key} ${screen.label} ${screen.purpose}`.toLowerCase();
+  return Object.entries(SCOPE_KINDS)
+    .find(([, pattern]) => pattern.test(text))?.[0];
+}
+
+/**
+ * Deterministic scope guard. The model may ignore prompt guidance, so a
+ * utility app that comes back with a full product blueprint is rejected and
+ * retried with a clear error.
+ */
+export function assertProjectScope(spec: AppSpec, prompt: string): void {
+  if (!isUtilityPrompt(prompt) || hasExplicitScreenCount(prompt)) return;
+
+  if (spec.screens.length > 6) {
+    throw new Error(
+      `A utility app must have 3-6 screens; got ${spec.screens.length}. ` +
+        "Return only the core tool screens (for example calculator/history) " +
+        "and remove onboarding, login, profile, settings and About.",
+    );
+  }
+
+  const asked = new Set(
+    Object.entries(ASKED_EXTRAS)
+      .filter(([, pattern]) => pattern.test(prompt))
+      .map(([kind]) => kind),
+  );
+  for (const screen of spec.screens) {
+    const kind = screenKind(screen);
+    if (kind && !asked.has(kind)) {
+      throw new Error(
+        `A utility app should not include a ${kind} screen ` +
+          `("${screen.key}") unless the user asked. Remove it or keep the app small.`,
+      );
+    }
+  }
+}
+
 const SCRIPTS: Array<[RegExp, string]> = [
   [/[\u0980-\u09FF]/, "bn"],
   [/[\u0600-\u06FF]/, "ar"],
@@ -230,10 +323,46 @@ export function parseSpecJson(raw: string, prompt: string): AppSpec {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("AppSpec must be a JSON object");
   }
-  return appSpecSchema.parse(withDefaults(parsed, prompt)) as AppSpec;
+  const spec = appSpecSchema.parse(withDefaults(parsed, prompt)) as AppSpec;
+  assertProjectScope(spec, prompt);
+  return spec;
 }
 
 export function buildFallbackSpec(prompt: string): AppSpec {
+  const utility = isUtilityPrompt(prompt);
+  const screens = [
+    {
+      key: "home",
+      label: "Home",
+      purpose: utility
+        ? "Use the main tool."
+        : "See the main content of the app.",
+      route: "/",
+      components: utility ? ["form"] : ["list"],
+      data: [],
+    },
+    {
+      key: "details",
+      label: "Details",
+      purpose: utility
+        ? "Review saved results."
+        : "Review one item in detail.",
+      route: "/details",
+      components: ["detail"],
+      data: [],
+    },
+    ...(utility
+      ? []
+      : [{
+        key: "settings",
+        label: "Settings",
+        purpose: "Adjust the app preferences.",
+        route: "/settings",
+        components: ["form"],
+        data: [],
+      }]),
+  ];
+
   return appSpecSchema.parse({
     version: 1,
     appName: "My App",
@@ -242,32 +371,7 @@ export function buildFallbackSpec(prompt: string): AppSpec {
     category: "general",
     description: prompt.slice(0, 200),
     theme: { seedColor: "#6750A4", darkMode: false },
-    screens: [
-      {
-        key: "home",
-        label: "Home",
-        purpose: "See the main content of the app.",
-        route: "/",
-        components: ["list"],
-        data: [],
-      },
-      {
-        key: "details",
-        label: "Details",
-        purpose: "Review one item in detail.",
-        route: "/details",
-        components: ["detail"],
-        data: [],
-      },
-      {
-        key: "settings",
-        label: "Settings",
-        purpose: "Adjust the app preferences.",
-        route: "/settings",
-        components: ["form"],
-        data: [],
-      },
-    ],
+    screens,
     dataModels: [],
     auth: "none",
     nativeFeatures: [],

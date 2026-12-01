@@ -89,6 +89,92 @@ Deno.test("screen contract arrays default to empty", () => {
   assertEquals(spec.screens[0].actions, []);
 });
 
+function screens(count: number, extra: Record<string, unknown> = {}) {
+  return Array.from({ length: count }, (_, index) => ({
+    key: index === 0 ? "calculator" : `screen-${index}`,
+    label: index === 0 ? "Calculator" : `Screen ${index}`,
+    purpose: "Use this screen.",
+    route: index === 0 ? "/" : `/screen-${index}`,
+    components: ["form"],
+    data: [],
+    ...(index === 1 ? extra : {}),
+  }));
+}
+
+Deno.test("a utility app with 17 screens is rejected by the scope guard", () => {
+  let threw = false;
+  try {
+    parseSpecJson(
+      JSON.stringify({ appName: "Calc", screens: screens(17) }),
+      "Build a simple calculator app",
+    );
+  } catch (error) {
+    threw = true;
+    assertEquals(String(error).includes("utility app must have 3-6 screens"), true);
+  }
+  assertEquals(threw, true);
+});
+
+Deno.test("a utility app with 3 core screens is accepted", () => {
+  const spec = parseSpecJson(
+    JSON.stringify({ appName: "Calc", screens: screens(3) }),
+    "Build a simple calculator app",
+  );
+  assertEquals(spec.screens.length, 3);
+});
+
+Deno.test("a utility app rejects an unrequested settings screen", () => {
+  let threw = false;
+  try {
+    parseSpecJson(
+      JSON.stringify({
+        appName: "Calc",
+        screens: screens(3, {
+          key: "settings",
+          label: "Settings",
+          purpose: "Adjust preferences.",
+          route: "/settings",
+        }),
+      }),
+      "Build a simple calculator app",
+    );
+  } catch (error) {
+    threw = true;
+    assertEquals(String(error).includes("settings screen"), true);
+  }
+  assertEquals(threw, true);
+});
+
+Deno.test("a utility app keeps settings when the user asked for it", () => {
+  const spec = parseSpecJson(
+    JSON.stringify({
+      appName: "Calc",
+      screens: screens(3, {
+        key: "settings",
+        label: "Settings",
+        purpose: "Adjust preferences.",
+        route: "/settings",
+      }),
+    }),
+    "Build a calculator app with settings",
+  );
+  assertEquals(spec.screens.length, 3);
+});
+
+Deno.test("a multi-feature app is not capped by the utility guard", () => {
+  const spec = parseSpecJson(
+    JSON.stringify({ appName: "StudyHub", screens: screens(15) }),
+    "Build a learning app with courses, lessons, quizzes and progress",
+  );
+  assertEquals(spec.screens.length, 15);
+});
+
+Deno.test("a utility fallback stays small", () => {
+  const spec = buildFallbackSpec("Build a simple calculator app");
+  assertEquals(spec.screens.length, 2);
+  assertEquals(spec.screens.some((screen) => screen.key === "settings"), false);
+});
+
 Deno.test("parseSpecJson rejects junk", () => {
   let threw = false;
   try {

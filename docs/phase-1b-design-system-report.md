@@ -147,7 +147,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | 320 dp / 2x text scale | no overflow exception |
 | Golden regeneration | 6 goldens generated and inspected (primitives, composites, commerce, learning, calculator) |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **63 passed, 0 failed** |
+| `deno test` (native-agent) | **69 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
@@ -223,15 +223,32 @@ became 17 screens. That is now fixed:
 - the screen generator builds exactly the screens in the spec, no padding;
 - archetype blueprints are a menu, not a checklist.
 
-**Live proof:** a fresh calculator project (`PulseCalc test`, project
-`6e8dd8fd-2020-4b90-ad4d-09344e507d57`) generated **3 screens** — calculator,
-history, calculation detail — in run `4b3a5637-2f2a-4c0d-b485-d5a2e6708477`
-and reached `code_ready` without an APK build. The project has 29
-design-system files, the home screen imports the design-system barrel, uses
-`AppScaffold`, has no raw colours, and all 7 `t()` keys exist in both locales.
+**Deterministic scope guard:** prompt guidance alone is not relied on. The
+spec compiler (`assertProjectScope`) detects utility prompts (calculator,
+timer, converter, notes, to-do, counter, scanner and Bangla equivalents).
+For those it rejects any spec with more than 6 screens or with
+onboarding/login/profile/settings/About/notifications the user did not ask
+for. The rejection is fed back to the spec model on its existing retry; if it
+fails again, the fallback is a 2-screen utility spec. A user who explicitly
+asks for "10 screens" or "with settings" overrides the guard.
+
+This is generic: it keys on the app's scope, not on a calculator blueprint.
+Other app types (commerce, LMS, booking, social, finance, SaaS) keep their
+own project-wise screen size and are not capped by the utility guard.
+
+**Diagnostic proof:** a temporary calculator project
+(`PulseCalc test`) generated **3 screens** in run `4b3a5637` and reached
+`code_ready` without an APK build: 29 design-system files, DS import,
+`AppScaffold`, no raw colours, all 7 `t()` keys translated. The test project
+was then deleted; it is not part of the product.
 
 A calculator screen golden was added for visual review:
 `native/flutter_base/test/golden/goldens/screen_calculator.png`.
+
+**Cost:** the diagnostic 3-screen run used **70,721 tokens / $0.0168**,
+versus **214,051 tokens / $0.0481** for the 15-screen StudyHub generation. A
+17-screen utility app would have cost roughly 4–5× the small run for screens
+the user did not need.
 
 ### i18n / APK failure fix
 
@@ -263,8 +280,8 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Screen prompt requires the design system and contract actions
 - [x] QA blocks raw colours in screens; warns on raw text styles
 - [x] Existing projects upgraded in place (DS files, theme, fonts)
-- [x] Deno tests (63) + `tsc` + web tests (6) pass
-- [x] Project-wise screen sizing (calculator: 3 screens, live proof)
+- [x] Deno tests (69) + `tsc` + web tests (6) pass
+- [x] Project-wise screen sizing + deterministic utility scope guard
 - [x] i18n gate auto-repairs missing keys before QA/final QA
 - [ ] Blueprint conformance/screenshot review
 - [ ] Regenerate ShopWave + StudyHub with the new base

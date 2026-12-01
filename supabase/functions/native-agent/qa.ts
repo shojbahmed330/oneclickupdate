@@ -1,7 +1,7 @@
 // Pre-build QA gate for generated native projects. Errors block the run;
 // warnings are recorded but do not stop the build.
 
-import { missingKeys } from "./i18nKeys.ts";
+import { mapKeys, missingKeys } from "./i18nKeys.ts";
 
 export type QaIssue = {
   severity: "error" | "warning";
@@ -31,16 +31,7 @@ const SECRET_PATTERNS = [
   /sbp_[a-f0-9]{20,}/,
 ];
 
-function extractKeys(content: string, mapName: string): Set<string> | null {
-  const marker = `Map<String, String> ${mapName}`;
-  const start = content.indexOf(marker);
-  if (start < 0) return null;
-  const open = content.indexOf("{", start);
-  const close = content.indexOf("};", open);
-  if (open < 0 || close < 0) return null;
-  const block = content.slice(open + 1, close);
-  return new Set([...block.matchAll(/'([^']+)'\s*:/g)].map((match) => match[1]));
-}
+
 
 export function validateNativeProject(files: Map<string, string>): QaResult {
   const issues: QaIssue[] = [];
@@ -197,9 +188,9 @@ export function validateNativeProject(files: Map<string, string>): QaResult {
 
   const i18n = files.get("lib/core/i18n.dart");
   if (i18n) {
-    const en = extractKeys(i18n, "_en");
-    const bn = extractKeys(i18n, "_bn");
-    if (!en || !bn) {
+    const en = new Set(mapKeys(i18n, "_en"));
+    const bn = new Set(mapKeys(i18n, "_bn"));
+    if (en.size === 0 || bn.size === 0) {
       issues.push({
         severity: "error",
         code: "i18n_missing",

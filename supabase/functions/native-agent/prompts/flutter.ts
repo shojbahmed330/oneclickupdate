@@ -26,8 +26,10 @@ const BASE_CONTRACT = `Pinned Flutter base (do not re-scaffold):
 - lib/features/home/home_screen.dart: first screen.
 
 Professional rules:
-- Build 12-25 screens for a professional app. Auth, home, search/list, detail,
-  form, profile, settings and the app-specific flows. No filler screens.
+- Build exactly the screens in the spec, no more. A small utility app (for
+  example a calculator) can have 3-5 screens; do not add onboarding, login,
+  profile, settings or About unless the spec lists them. Every screen must
+  earn its place; no filler screens.
 - Import '../../design_system/design_system.dart' in every screen file. Use
   AppScaffold for the page shell, AppButton for buttons, AppTextField for
   inputs, AppCard for surfaces, AppSectionHeader for sections and

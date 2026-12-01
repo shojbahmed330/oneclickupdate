@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_tokens.dart';
 
-enum AppButtonVariant { primary, secondary, tertiary, danger }
+enum AppButtonVariant { primary, secondary, tonal, tertiary, danger }
 
 enum AppButtonSize { small, medium, large }
 
@@ -77,6 +77,11 @@ class AppButton extends StatelessWidget {
       AppButtonVariant.secondary => OutlinedButton(
         onPressed: enabled ? onPressed : null,
         style: OutlinedButton.styleFrom(minimumSize: Size(0, _height)),
+        child: child,
+      ),
+      AppButtonVariant.tonal => FilledButton.tonal(
+        onPressed: enabled ? onPressed : null,
+        style: FilledButton.styleFrom(minimumSize: Size(0, _height)),
         child: child,
       ),
       AppButtonVariant.tertiary => TextButton(

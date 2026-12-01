@@ -5,33 +5,46 @@ import type { Workspace } from "./tools/fs.ts";
 
 export const KEY_PATTERN = /^[A-Za-z0-9_.]+$/;
 
-/** Every t('key') used by a generated screen. */
+/** Every t('key') / t("key") used by a generated screen. */
 export function screenTextKeys(workspace: Workspace): string[] {
   const keys = new Set<string>();
   for (const [path, content] of workspace) {
     if (!path.startsWith("lib/features/") || !path.endsWith(".dart")) continue;
-    for (const line of content.split("\n")) {
-      let index = line.indexOf("t('");
-      while (index >= 0) {
-        const rest = line.slice(index + 3);
-        const key = rest.split("'")[0];
-        if (KEY_PATTERN.test(key)) keys.add(key);
-        index = line.indexOf("t('", index + 3);
-      }
+    for (
+      const match of content.matchAll(
+        /\bt\(\s*(['"])([A-Za-z0-9_.]+)\1\s*(?:,|\))/g,
+      )
+    ) {
+      if (KEY_PATTERN.test(match[2])) keys.add(match[2]);
     }
   }
   return [...keys].sort();
 }
 
+/**
+ * Locates a `Map<String, String> _en = { ... };` block. Tolerates `const`,
+ * explicit type arguments and whitespace differences.
+ */
+export function mapBlockRange(
+  content: string,
+  mapName: string,
+): { open: number; close: number } | null {
+  const re = new RegExp(
+    `Map<String,\\s*String>\\s+${mapName}\\s*=\\s*(?:<String,\\s*String>)?\\s*\\{`,
+  );
+  const match = re.exec(content);
+  if (!match) return null;
+  const open = content.indexOf("{", match.index);
+  const close = content.indexOf("};", open);
+  if (open < 0 || close < 0) return null;
+  return { open, close };
+}
+
 /** Keys present in a `Map<String, String> _en = { ... };` block. */
 export function mapKeys(content: string, mapName: string): string[] {
-  const marker = `Map<String, String> ${mapName} = {`;
-  const start = content.indexOf(marker);
-  if (start < 0) return [];
-  const open = content.indexOf("{", start);
-  const close = content.indexOf("};", open);
-  if (open < 0 || close < 0) return [];
-  const block = content.slice(open + 1, close);
+  const range = mapBlockRange(content, mapName);
+  if (!range) return [];
+  const block = content.slice(range.open + 1, range.close);
   return [...block.matchAll(/'([^']+)'\s*:/g)].map((match) => match[1]);
 }
 

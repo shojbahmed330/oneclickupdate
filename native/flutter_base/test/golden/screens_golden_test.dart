@@ -170,6 +170,93 @@ Widget learningDashboard() {
   );
 }
 
+Widget _keypad(List<List<String>> rows) {
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final row in rows) ...[
+        Row(
+          children: [
+            for (final label in row) ...[
+              Expanded(
+                child: AppButton(
+                  label: label,
+                  size: AppButtonSize.large,
+                  variant: const ['÷', '×', '−', '+'].contains(label)
+                      ? AppButtonVariant.secondary
+                      : label == '='
+                          ? AppButtonVariant.primary
+                          : label == 'AC'
+                              ? AppButtonVariant.danger
+                              : AppButtonVariant.tonal,
+                  onPressed: () {},
+                ),
+              ),
+              if (label != row.last) const SizedBox(width: AppSpacing.sm),
+            ],
+          ],
+        ),
+        if (row != rows.last) const SizedBox(height: AppSpacing.sm),
+      ],
+    ],
+  );
+}
+
+Widget calculatorScreen() {
+  return Builder(
+    builder: (context) {
+      final theme = Theme.of(context);
+      return AppScaffold(
+        title: 'Calculator',
+        actions: [
+          IconButton(onPressed: () {}, icon: const Icon(Icons.history)),
+        ],
+        body: Column(
+          children: [
+            Expanded(
+              child: Container(
+                alignment: Alignment.bottomRight,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: AppSpacing.lg,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      '1,234 × 56',
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text(
+                      '69,104',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.displaySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            _keypad(const [
+              ['AC', 'DEL', '%', '÷'],
+              ['7', '8', '9', '×'],
+              ['4', '5', '6', '−'],
+              ['1', '2', '3', '+'],
+              ['00', '0', '.', '='],
+            ]),
+          ],
+        ),
+      );
+    },
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   debugDisableShadows = true;
@@ -205,6 +292,21 @@ void main() {
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('goldens/screen_learning_dashboard.png'),
+      );
+    },
+    skip: !goldensEnabled,
+  );
+
+  testWidgets(
+    'calculator screen',
+    (tester) async {
+      usePhoneSurface(tester);
+      await tester.pumpWidget(_shell(calculatorScreen()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('goldens/screen_calculator.png'),
       );
     },
     skip: !goldensEnabled,

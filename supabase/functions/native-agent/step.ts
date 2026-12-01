@@ -9,6 +9,7 @@ import { buildFlutterSystemPrompt } from "./prompts/flutter.ts";
 import { assertWritablePath, type Workspace } from "./tools/fs.ts";
 import { callDirect, parseFilePayload, pascal } from "./direct.ts";
 import { ensureI18n } from "./i18n.ts";
+import { missingKeys } from "./i18nKeys.ts";
 import { fixDetailRouteParams } from "./routes.ts";
 import { fixSignupHash } from "./auth.ts";
 import { fixNoArgRoutes } from "./cleanup.ts";
@@ -125,6 +126,18 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
     tokens += Number(usage?.total_tokens ?? 0) || 0;
     const stepCost = Number(usage?.cost ?? 0);
     if (Number.isFinite(stepCost)) cost += stepCost;
+  };
+
+  /** A missing translation is a fixable defect, never a fatal QA failure. */
+  const repairI18n = async () => {
+    if (missingKeys(input.workspace).length === 0) return;
+    const i18n = await ensureI18n(input.workspace, input.fetchImpl, {
+      appName: String(input.spec.appName ?? ""),
+      category: String(input.spec.category ?? ""),
+      description: String(input.spec.description ?? ""),
+    });
+    tokens += i18n.tokens;
+    cost += i18n.cost;
   };
 
   // 0. Database schema (only when the spec has data models).
@@ -346,6 +359,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
 
   // n+2. QA.
   if (input.step === qaStep) {
+    await repairI18n();
     const qa = validateNativeProject(input.workspace);
     const dbError = qa.ok ? persistenceError(input) : null;
     const ok = qa.ok && !dbError;
@@ -438,6 +452,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
 
   // n+4. Final QA.
   if (input.step === finalQaStep) {
+    await repairI18n();
     const qa = validateNativeProject(input.workspace);
     const dbError = qa.ok ? persistenceError(input) : null;
     const ok = qa.ok && !dbError;

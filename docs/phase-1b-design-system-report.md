@@ -143,11 +143,11 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | Check | Result |
 | --- | --- |
 | `flutter analyze` (base) | 1 info (`use_super_parameters` in existing `local_db.dart`), 0 errors/warnings |
-| `flutter test` (base) | **30 passed, 5 skipped** (goldens are opt-in) |
+| `flutter test` (base) | **30 passed, 6 skipped** (goldens are opt-in) |
 | 320 dp / 2x text scale | no overflow exception |
-| Golden regeneration | 5 goldens generated and inspected (primitives, composites, commerce home, learning dashboard) |
+| Golden regeneration | 6 goldens generated and inspected (primitives, composites, commerce, learning, calculator) |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **60 passed, 0 failed** |
+| `deno test` (native-agent) | **63 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
@@ -161,6 +161,7 @@ Golden files:
 - `native/flutter_base/test/golden/goldens/domain_composites.png`
 - `native/flutter_base/test/golden/goldens/screen_commerce_home.png`
 - `native/flutter_base/test/golden/goldens/screen_learning_dashboard.png`
+- `native/flutter_base/test/golden/goldens/screen_calculator.png`
 
 Regenerate with:
 
@@ -208,7 +209,44 @@ No APK build was triggered by either edit.
 
 ---
 
-## 6. Checklist
+## 6. Project-wise screen sizing (calculator fix)
+
+The old spec prompt forced 12–25 screens on every app, so a small calculator
+became 17 screens. That is now fixed:
+
+- utility/single-purpose app: **3–5 screens**;
+- simple CRUD app: 5–8;
+- standard app: 8–14;
+- marketplace/LMS/booking/social: 12–20;
+- utility apps must not get onboarding, login, profile, settings or About
+  unless the user asked;
+- the screen generator builds exactly the screens in the spec, no padding;
+- archetype blueprints are a menu, not a checklist.
+
+**Live proof:** a fresh calculator project (`PulseCalc test`, project
+`6e8dd8fd-2020-4b90-ad4d-09344e507d57`) generated **3 screens** — calculator,
+history, calculation detail — in run `4b3a5637-2f2a-4c0d-b485-d5a2e6708477`
+and reached `code_ready` without an APK build. The project has 29
+design-system files, the home screen imports the design-system barrel, uses
+`AppScaffold`, has no raw colours, and all 7 `t()` keys exist in both locales.
+
+A calculator screen golden was added for visual review:
+`native/flutter_base/test/golden/goldens/screen_calculator.png`.
+
+### i18n / APK failure fix
+
+The failed calculator build surfaced `i18n_coverage: Missing translations for
+1 screen keys: convert.to`. Missing translations are now repaired
+automatically before QA and before final QA, so they can no longer fail a run:
+
+- i18n map parsing tolerates `const`, whitespace and explicit
+  `<String, String>` type arguments;
+- `t("key")` and `t('key', ...)` are both detected;
+- the deterministic humanizer is still the fallback if the translation model
+  is unavailable;
+- QA/final QA call the repair before validating.
+
+## 7. Checklist
 
 - [x] Studio tokens (spacing, radius, sizes, motion, semantic colours)
 - [x] Light/dark theme from one seed colour
@@ -219,13 +257,15 @@ No APK build was triggered by either edit.
 - [x] 12 primitives incl. AppNavBar; responsive navigation on root screens
 - [x] Primitives and composites have widget tests (30 passing)
 - [x] 320 dp + 2x text scale overflow test passes
-- [x] 5 golden galleries incl. realistic commerce home + learning dashboard
+- [x] 6 golden galleries incl. commerce home, learning dashboard, calculator
 - [x] UI guideline skill (`oneclick-ui`, `native/prompts/design-system.md`)
 - [x] Screen contract fields in AppSpec + frontend schema
 - [x] Screen prompt requires the design system and contract actions
 - [x] QA blocks raw colours in screens; warns on raw text styles
 - [x] Existing projects upgraded in place (DS files, theme, fonts)
-- [x] Deno tests (60) + `tsc` + web tests (6) pass
+- [x] Deno tests (63) + `tsc` + web tests (6) pass
+- [x] Project-wise screen sizing (calculator: 3 screens, live proof)
+- [x] i18n gate auto-repairs missing keys before QA/final QA
 - [ ] Blueprint conformance/screenshot review
 - [ ] Regenerate ShopWave + StudyHub with the new base
 - [ ] Emulator runtime QA and flow tests

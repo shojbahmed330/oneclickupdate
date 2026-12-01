@@ -14,7 +14,7 @@ Shape:
   "category": "one short category",
   "archetype": "commerce | learning | booking | saas | finance | social | custom",
   "description": "one sentence, max 500 chars",
-  "theme": { "seedColor": "#RRGGBB", "darkMode": true, "fontFamily": "optional" },
+  "theme": { "seedColor": "#RRGGBB", "darkMode": true },
   "screens": [
     {
       "key": "lower-kebab-case",
@@ -44,13 +44,21 @@ Shape:
 }
 
 Rules:
-- 12 to 25 screens for a professional app. Include auth, home, search/list,
-  detail, form, profile, settings and the app-specific flows. Use fewer only
-  when the user explicitly asks for a small app.
-- Plan a coherent set of screens, not filler. Every screen needs a real
-  purpose; no placeholder screens.
-- Pick the closest archetype and follow its blueprint, adding only the domain
-  screens the idea needs:
+- Size the app to the request, not to a fixed number. Choose the smallest
+  screen set that fully delivers the idea:
+  utility/single-purpose app (calculator, timer, converter, notes, to-do,
+  flashlight, counter): 3-5 screens;
+  simple CRUD app: 5-8;
+  standard app with accounts and several flows: 8-14;
+  marketplace/LMS/booking/social: 12-20.
+- Never pad a small app to hit a screen count, and never add onboarding,
+  login, signup, profile, settings or About to a utility app unless the user
+  asked for them. A calculator is normally calculator + history, with settings
+  only when requested.
+- Merge screens that would show the same content. Every screen must earn its
+  place; no filler screens.
+- Pick the closest archetype as a menu of useful screens, not a checklist.
+  Use only the screens the idea needs:
   commerce: onboarding, login, signup, home, categories, product list,
     product detail, search, wishlist, cart, checkout, orders, order detail,
     profile, settings.
@@ -69,7 +77,8 @@ Rules:
   social: onboarding, login, signup, feed, post detail, create post, search,
     notifications, chat list, chat, profile, edit profile, followers,
     settings.
-  custom: reuse the closest blueprint above and adapt it to the domain.
+  custom: borrow only the one or two screens the idea needs from the closest
+  blueprint; do not copy the whole blueprint.
 - Every screen emits a contract: sections, data, states, actions, navigation
   and tests. Actions are "Label" or "Label -> /route"; detail routes use
   path parameters such as /product/:id, never ?id=.
@@ -79,6 +88,7 @@ Rules:
 - auth is "none" unless sign-in is a core feature.
 - nativeFeatures may only use: camera, gallery, notifications, share, file_picker, geolocation, biometrics, clipboard, url_launcher.
 - API keys are never values; list only their UPPER_SNAKE names in integrations[].requiredSecrets.
+- Omit fontFamily; the studio always bundles NotoSans + NotoSansBengali.
 - All UI text is in the user's language. The appName may stay in Latin script.
 - packageId must match ^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$.
 - Do not invent data the user did not ask for. No analytics, ads or tracking.

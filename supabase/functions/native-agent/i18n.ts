@@ -2,7 +2,12 @@
 // only sees the key list and app context; it never reads the project code.
 
 import { callDirect } from "./direct.ts";
-import { humanizeKey, mapKeys, missingKeys } from "./i18nKeys.ts";
+import {
+  humanizeKey,
+  mapBlockRange,
+  mapKeys,
+  missingKeys,
+} from "./i18nKeys.ts";
 import { requireModelConfig } from "./models.ts";
 import type { Workspace } from "./tools/fs.ts";
 
@@ -26,16 +31,12 @@ function inject(
   mapName: string,
   entries: Array<[string, string]>,
 ): string {
-  const marker = `Map<String, String> ${mapName} = {`;
-  const start = content.indexOf(marker);
-  if (start < 0) return content;
-  const open = content.indexOf("{", start);
-  const close = content.indexOf("};", open);
-  if (open < 0 || close < 0) return content;
+  const range = mapBlockRange(content, mapName);
+  if (!range) return content;
   const lines = entries
     .map(([key, value]) => `    '${escapeDart(key)}': '${escapeDart(value)}',`)
     .join("\n");
-  return `${content.slice(0, close)}\n${lines}\n  ${content.slice(close)}`;
+  return `${content.slice(0, range.close)}\n${lines}\n  ${content.slice(range.close)}`;
 }
 
 function parseTranslations(content: string): {

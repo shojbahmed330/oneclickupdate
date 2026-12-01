@@ -72,7 +72,7 @@ export function ensureDesignSystem(workspace: Workspace): boolean {
 
   for (const [path, content] of Object.entries(NATIVE_BASE_FILES)) {
     if (!path.startsWith("lib/design_system/")) continue;
-    if (!workspace.has(path)) {
+    if (workspace.get(path) !== content) {
       workspace.set(path, content);
       changed = true;
     }

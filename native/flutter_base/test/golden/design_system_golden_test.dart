@@ -1,44 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oneclick_app/app/theme.dart';
 import 'package:oneclick_app/design_system/design_system.dart';
 
-/// Goldens are generated locally, not on the Linux build runner, so they are
-/// opt-in: `flutter test --update-goldens` with GOLDENS=1 in the environment.
-final bool _goldensEnabled =
-    Platform.environment['GOLDENS'] == '1' ||
-    Platform.environment['UPDATE_GOLDENS'] == '1';
-
-Future<void> _loadFont(String family, String asset) async {
-  final loader = FontLoader(family)..addFont(rootBundle.load(asset));
-  await loader.load();
-}
-
-/// Material icons live in the Flutter SDK, not in the app bundle. Load them so
-/// goldens show real icons instead of tofu boxes. Best effort only.
-Future<void> _loadMaterialIcons() async {
-  var dir = Directory(Platform.resolvedExecutable).parent;
-  for (var i = 0; i < 8; i++) {
-    final file = File(
-      '${dir.path}${Platform.pathSeparator}bin'
-      '${Platform.pathSeparator}cache'
-      '${Platform.pathSeparator}artifacts'
-      '${Platform.pathSeparator}material_fonts'
-      '${Platform.pathSeparator}materialicons-regular.otf',
-    );
-    if (file.existsSync()) {
-      final bytes = await file.readAsBytes();
-      final loader = FontLoader('MaterialIcons')
-        ..addFont(Future.value(ByteData.sublistView(bytes)));
-      await loader.load();
-      return;
-    }
-    dir = dir.parent;
-  }
-}
+import 'golden_helpers.dart';
 
 Widget _gallery({required Brightness brightness, required bool bangla}) {
   return MaterialApp(
@@ -202,14 +167,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   debugDisableShadows = true;
 
-  setUpAll(() async {
-    await _loadFont('NotoSans', 'assets/fonts/NotoSans-Variable.ttf');
-    await _loadFont(
-      'NotoSansBengali',
-      'assets/fonts/NotoSansBengali-Variable.ttf',
-    );
-    await _loadMaterialIcons();
-  });
+  setUpAll(loadAllGoldenFonts);
 
   tearDownAll(() {
     debugDisableShadows = false;
@@ -228,7 +186,7 @@ void main() {
         matchesGoldenFile('goldens/design_system_light.png'),
       );
     },
-    skip: !_goldensEnabled,
+    skip: !goldensEnabled,
   );
 
   testWidgets(
@@ -244,7 +202,7 @@ void main() {
         matchesGoldenFile('goldens/design_system_dark_bn.png'),
       );
     },
-    skip: !_goldensEnabled,
+    skip: !goldensEnabled,
   );
 
   testWidgets(
@@ -260,6 +218,6 @@ void main() {
         matchesGoldenFile('goldens/domain_composites.png'),
       );
     },
-    skip: !_goldensEnabled,
+    skip: !goldensEnabled,
   );
 }

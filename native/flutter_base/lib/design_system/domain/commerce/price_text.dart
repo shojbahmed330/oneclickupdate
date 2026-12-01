@@ -34,23 +34,45 @@ class PriceText extends StatelessWidget {
     final theme = Theme.of(context);
     final priceStyle = style ??
         theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
+    final current = Text(
+      format(amount, currency: currency),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: priceStyle,
+    );
     final original = originalAmount;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Text(format(amount, currency: currency), style: priceStyle),
-        if (original != null && original > amount) ...[
-          const SizedBox(width: 6),
-          Text(
-            format(original, currency: currency),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              decoration: TextDecoration.lineThrough,
-            ),
-          ),
-        ],
-      ],
+    if (original == null || original <= amount) return current;
+
+    final previous = Text(
+      format(original, currency: currency),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+        decoration: TextDecoration.lineThrough,
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Narrow product cards stack the old price instead of truncating both.
+        if (constraints.hasBoundedWidth && constraints.maxWidth < 150) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [current, previous],
+          );
+        }
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Flexible(child: current),
+            const SizedBox(width: 6),
+            Flexible(child: previous),
+          ],
+        );
+      },
     );
   }
 }

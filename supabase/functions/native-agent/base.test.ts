@@ -82,6 +82,20 @@ Deno.test("an old project is upgraded without touching its screens", () => {
   assertEquals(ensureDesignSystem(workspace), false);
 });
 
+Deno.test("stale design-system files are refreshed from the base", () => {
+  const workspace: Workspace = new Map([
+    ["lib/app/theme.dart", NATIVE_BASE_FILES["lib/app/theme.dart"]],
+    ["pubspec.yaml", NATIVE_BASE_FILES["pubspec.yaml"]],
+    ["lib/design_system/components/app_nav_bar.dart", "// stale\n"],
+  ]);
+
+  assertEquals(ensureDesignSystem(workspace), true);
+  assertEquals(
+    workspace.get("lib/design_system/components/app_nav_bar.dart"),
+    NATIVE_BASE_FILES["lib/design_system/components/app_nav_bar.dart"],
+  );
+});
+
 Deno.test("the generation prompt requires the design system", () => {
   const prompt = buildFlutterSystemPrompt({
     mode: "generate",

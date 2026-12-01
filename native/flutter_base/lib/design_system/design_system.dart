@@ -12,6 +12,7 @@ export 'components/app_error_state.dart';
 export 'components/app_image_placeholder.dart';
 export 'components/app_list_tile.dart';
 export 'components/app_loading.dart';
+export 'components/app_nav_bar.dart';
 export 'components/app_scaffold.dart';
 export 'components/app_section_header.dart';
 export 'components/app_text_field.dart';

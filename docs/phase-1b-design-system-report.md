@@ -60,6 +60,7 @@ is part of the base, not generated per app.
 | `AppBadge` | status pill with semantic tones |
 | `AppListTile` | standard 56/72 dp list row |
 | `AppImagePlaceholder` | deterministic missing-image tile |
+| `AppNavBar` | themed bottom navigation for root tabs |
 
 - Barrel: `lib/design_system/design_system.dart`.
 - `lib/core/widgets/app_scaffold.dart` is now a compatibility re-export, so
@@ -141,10 +142,11 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | Check | Result |
 | --- | --- |
 | `flutter analyze` (base) | 1 info (`use_super_parameters` in existing `local_db.dart`), 0 errors/warnings |
-| `flutter test` (base) | **28 passed, 3 skipped** (goldens are opt-in) |
-| Golden regeneration | 3 goldens generated and inspected (light EN, dark BN, composites) |
+| `flutter test` (base) | **30 passed, 5 skipped** (goldens are opt-in) |
+| 320 dp / 2x text scale | no overflow exception |
+| Golden regeneration | 5 goldens generated and inspected (primitives, composites, commerce home, learning dashboard) |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **59 passed, 0 failed** |
+| `deno test` (native-agent) | **60 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | `npx tsc --noEmit` | pass |
@@ -155,6 +157,8 @@ Golden files:
 - `native/flutter_base/test/golden/goldens/design_system_light.png`
 - `native/flutter_base/test/golden/goldens/design_system_dark_bn.png`
 - `native/flutter_base/test/golden/goldens/domain_composites.png`
+- `native/flutter_base/test/golden/goldens/screen_commerce_home.png`
+- `native/flutter_base/test/golden/goldens/screen_learning_dashboard.png`
 
 Regenerate with:
 
@@ -200,14 +204,16 @@ No APK build was triggered by this edit.
 - [x] 11 primitives (scaffold, button, text field, card, section header,
       empty/error/loading, badge, list tile, image placeholder)
 - [x] 14 domain composites across commerce, learning, booking, finance, SaaS
-- [x] Primitives and composites have widget tests (28 passing)
-- [x] Golden galleries: light EN, dark BN, domain composites (opt-in)
+- [x] 12 primitives incl. AppNavBar; responsive navigation on root screens
+- [x] Primitives and composites have widget tests (30 passing)
+- [x] 320 dp + 2x text scale overflow test passes
+- [x] 5 golden galleries incl. realistic commerce home + learning dashboard
 - [x] UI guideline skill (`oneclick-ui`, `native/prompts/design-system.md`)
 - [x] Screen contract fields in AppSpec + frontend schema
 - [x] Screen prompt requires the design system and contract actions
 - [x] QA blocks raw colours in screens; warns on raw text styles
 - [x] Existing projects upgraded in place (DS files, theme, fonts)
-- [x] Deno tests (59) + `tsc` + web tests (6) pass
+- [x] Deno tests (60) + `tsc` + web tests (6) pass
 - [ ] Blueprint conformance/screenshot review
 - [ ] Regenerate ShopWave + StudyHub with the new base
 - [ ] Emulator runtime QA and flow tests

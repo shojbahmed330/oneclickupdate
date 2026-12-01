@@ -3,9 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oneclick_app/app/theme.dart';
 import 'package:oneclick_app/design_system/design_system.dart';
 
-Widget wrap(Widget child, {Brightness brightness = Brightness.light}) {
+Widget wrap(
+  Widget child, {
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
+}) {
   return MaterialApp(
     theme: buildAppTheme(seedColor: kSeedColor, brightness: brightness),
+    builder: textScale == 1
+        ? null
+        : (context, app) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(textScale),
+              ),
+              child: app!,
+            ),
     home: Scaffold(body: child),
   );
 }
@@ -450,6 +462,93 @@ void main() {
 
     expect(find.text('N'), findsOneWidget);
     expect(find.text('created a task'), findsOneWidget);
+  });
+
+  testWidgets('AppNavBar selects a destination', (tester) async {
+    var selected = 0;
+    await tester.pumpWidget(
+      wrap(
+        AppNavBar(
+          currentIndex: 0,
+          onSelect: (index) => selected = index,
+          destinations: const [
+            AppNavDestination(icon: Icons.home_outlined, label: 'Home'),
+            AppNavDestination(icon: Icons.person_outline, label: 'Profile'),
+          ],
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Profile'));
+    await tester.pump();
+    expect(selected, 1);
+  });
+
+  testWidgets('components fit 320 dp with 2x text scale', (tester) async {
+    tester.view.physicalSize = const Size(320, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      wrap(
+        ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            AppButton(
+              label: 'Add to cart and continue',
+              fullWidth: true,
+              onPressed: () {},
+            ),
+            const SizedBox(height: 12),
+            AppSectionHeader(
+              title: 'Featured products for you',
+              subtitle: 'Handpicked this week',
+              actionLabel: 'See all',
+              onAction: () {},
+            ),
+            ProductCard(
+              title: 'Wireless noise cancelling headphones',
+              price: 129999,
+              currency: '৳ ',
+              originalPrice: 149999,
+              rating: 4.6,
+              onTap: () {},
+              onAdd: () {},
+            ),
+            const SizedBox(height: 12),
+            CourseCard(
+              title: 'Complete Flutter development course',
+              subtitle: '12 lessons · 3 hours',
+              progress: 0.45,
+              onTap: () {},
+            ),
+            const SizedBox(height: 12),
+            const MetricCard(
+              label: 'Monthly revenue',
+              value: '৳ 1,284,200',
+              deltaLabel: '12% vs last month',
+            ),
+            const SizedBox(height: 12),
+            const AppTextField(
+              label: 'Email address',
+              hint: 'you@example.com',
+              errorText: 'Enter a valid email address',
+            ),
+            const SizedBox(height: 12),
+            AppEmptyState(
+              title: 'Your cart is empty',
+              message: 'Browse products and add something you like.',
+              actionLabel: 'Browse products',
+              onAction: () {},
+            ),
+          ],
+        ),
+        textScale: 2,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('theme exposes semantic colours and the studio font', (

@@ -26,7 +26,7 @@ import {
 } from "./persist.ts";
 import { runNativeAgent } from "./runNativeAgent.ts";
 import { runDirectStep, runRepairStep } from "./step.ts";
-import { applyThemeEdit, EditUnsupported } from "./edit.ts";
+import { applyEdit, EditUnsupported } from "./edit.ts";
 import {
   createPlanSteps,
   generationPlan,
@@ -141,12 +141,13 @@ Deno.serve(withSentry("native-agent", async (req) => {
       return jsonResponse({ error: "This project has no generated files yet." }, 400);
     }
     try {
-      const result = await applyThemeEdit(admin, {
+      const result = await applyEdit(admin, {
         projectId,
         userId,
         prompt,
         spec: specRow.spec as Record<string, unknown>,
         workspace,
+        fetchImpl: fetch,
       });
       return jsonResponse(result);
     } catch (error) {

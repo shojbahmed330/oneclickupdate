@@ -134,7 +134,7 @@ export async function triggerNativeBuild(
 export async function startNativeEdit(
   projectId: string,
   prompt: string,
-): Promise<{ runId: string; seedColor: string; changedFiles: string[] }> {
+): Promise<{ runId: string; summary?: string; seedColor?: string; changedFiles: string[] }> {
   const response = await fetch(`${SUPABASE_URL}/functions/v1/native-agent`, {
     method: "POST",
     headers: await authHeaders(),

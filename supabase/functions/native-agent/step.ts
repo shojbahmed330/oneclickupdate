@@ -195,6 +195,9 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
                   "../../core/storage/local_db.dart for user data: query rows and insert/update " +
                   "through localDb. Do not keep a static/demo list. The current local_db.dart " +
                   "is in the system prompt, so use its real table names.\n" +
+                  "Implement loading, empty, error and success states for data screens. " +
+                  "Every button, tap and form action must navigate, save data or change state; " +
+                  "no dead buttons.\n" +
                   "Use go_router for navigation if needed. Keep it under 160 lines.\n" +
                   "Return the raw Dart source only, no markdown." +
                   (attempt > 0

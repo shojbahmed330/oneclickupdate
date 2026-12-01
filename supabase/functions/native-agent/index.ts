@@ -29,6 +29,7 @@ import { runDirectStep, runRepairStep } from "./step.ts";
 import { applyEdit, EditUnsupported } from "./edit.ts";
 import { ensureI18n } from "./i18n.ts";
 import { seedEcommerce } from "./seedEcommerce.ts";
+import { seedFromSpec } from "./seedGeneric.ts";
 import { ensureTestFiles } from "./tests.ts";
 import { fixDetailRouteParams } from "./routes.ts";
 import { fixSignupHash } from "./auth.ts";
@@ -245,16 +246,23 @@ Deno.serve(withSentry("native-agent", async (req) => {
     if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
 
     try {
-      const result = seedEcommerce(workspace);
-      if (result.changed.length === 0) {
-        return jsonResponse({ ok: true, products: 0 });
+      const db = workspace.get("lib/core/storage/local_db.dart") ?? "";
+      const ecommerce =
+        /class Products extends Table/.test(db) && /class Users extends Table/.test(db);
+      const seeded = ecommerce
+        ? { ...seedEcommerce(workspace), rows: 0, domain: "e-commerce" }
+        : await seedFromSpec(workspace, specRow.spec as Record<string, unknown>, fetch);
+      const rows = "products" in seeded ? seeded.products : seeded.rows;
+      const domain = seeded.domain;
+      if (seeded.changed.length === 0) {
+        return jsonResponse({ ok: true, rows: 0, domain });
       }
       await saveProjectFiles(admin, projectId, userId, workspace);
 
       const runId = await createNativeRun(admin, {
         projectId,
         userId,
-        prompt: "Seed the demo catalogue",
+        prompt: "Seed demo data",
         model: "seed",
         specId: null,
         stage: "edit",
@@ -267,18 +275,20 @@ Deno.serve(withSentry("native-agent", async (req) => {
         admin,
         projectId,
         runId,
-        editPlan(`Seeded ${result.products} demo products`),
+        editPlan(`Seeded ${rows} demo rows (${domain})`),
       );
       await addChatMessage(admin, {
         projectId,
         userId,
         role: "assistant",
-        content:
-          `Added ${result.products} demo products, four categories and a demo account ` +
-          "(demo@shopwave.app / password). The screens are unchanged; build the APK when ready.",
-        metadata: { runId, seed: true },
+        content: ecommerce
+          ? `Added ${rows} demo products, four categories and a demo account ` +
+            "(demo@shopwave.app / password). The screens are unchanged; build the APK when ready."
+          : `Added ${rows} demo rows across ${"tables" in seeded ? seeded.tables : 0} tables for ${domain}. ` +
+            "The screens are unchanged; build the APK when ready.",
+        metadata: { runId, seed: true, domain },
       });
-      return jsonResponse({ runId, products: result.products, changed: result.changed });
+      return jsonResponse({ runId, rows, changed: seeded.changed, domain });
     } catch (error) {
       if (error instanceof EditUnsupported) {
         return jsonResponse({ error: "seed_unavailable", message: error.message }, 422);

@@ -150,6 +150,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | `deno test` (native-agent) | **60 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
+| Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
 

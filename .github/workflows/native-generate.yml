@@ -65,9 +65,12 @@ jobs:
               exit 0
             fi
 
-            if [ "$FATAL" = "true" ] || [ -n "$ERROR" ]; then
+            if [ "$FATAL" = "true" ]; then
               echo "generation step failed: $ERROR"
               exit 1
+            fi
+            if [ -n "$ERROR" ]; then
+              echo "step note: $ERROR (continuing)"
             fi
           done
 

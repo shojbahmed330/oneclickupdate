@@ -51,8 +51,9 @@ design system and implements its screen contract.
 - `AppEmptyState` — every empty list or no-results state; include a next step.
 - `AppErrorState` — every load failure; include Retry when retry is possible.
 - `AppLoading` / `AppSkeleton` — loading; skeleton for content-shaped waits.
-- Domain composites (Phase 1.2): ProductCard, CourseCard, OrderTile,
-  LessonTile, QuizCard, SlotTile, TransactionTile, MetricCard.
+- Domain composites: ProductCard, PriceText, OrderTile, CourseCard,
+  LessonTile, QuizCard, ProgressRing, ServiceCard, SlotTile, BookingTile,
+  TransactionTile, BalanceCard, MetricCard, ActivityTile.
 
 ## 6. States and actions
 

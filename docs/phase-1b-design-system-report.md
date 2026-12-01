@@ -76,9 +76,16 @@ is part of the base, not generated per app.
 | `LessonTile` | `domain/learning/lesson_tile.dart` |
 | `QuizCard` | `domain/learning/quiz_card.dart` |
 | `ProgressRing` | `domain/learning/progress_ring.dart` |
+| `ServiceCard` | `domain/booking/service_card.dart` |
+| `SlotTile` | `domain/booking/slot_tile.dart` |
+| `BookingTile` | `domain/booking/booking_tile.dart` |
+| `TransactionTile` | `domain/finance/transaction_tile.dart` |
+| `BalanceCard` | `domain/finance/balance_card.dart` |
+| `MetricCard` | `domain/saas/metric_card.dart` |
+| `ActivityTile` | `domain/saas/activity_tile.dart` |
 
 All composites accept plain data/widgets (no Drift types), so any generated
-commerce or learning app can reuse them.
+commerce, learning, booking, finance or SaaS app can reuse them.
 
 ---
 
@@ -130,7 +137,7 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | Check | Result |
 | --- | --- |
 | `flutter analyze` (base) | 1 info (`use_super_parameters` in existing `local_db.dart`), 0 errors/warnings |
-| `flutter test` (base) | **21 passed, 2 skipped** (goldens are opt-in) |
+| `flutter test` (base) | **28 passed, 2 skipped** (goldens are opt-in) |
 | Golden regeneration | 2 goldens generated and inspected (light EN, dark BN) |
 | `npx deno check` (native-agent) | pass |
 | `deno test` (native-agent) | **55 passed, 0 failed** |
@@ -168,13 +175,11 @@ Windows goldens would otherwise fail the build.
 
 ## 6. Remaining in the phase
 
-1. Remaining domain composites for booking/SaaS/finance (SlotTile,
-   TransactionTile, MetricCard, ActivityTile).
-2. Blueprint conformance tests + screenshot review, and enforce sections/actions
+1. Blueprint conformance tests + screenshot review, and enforce sections/actions
    more strongly than the current prompt/QA.
-3. Regenerate ShopWave and StudyHub with the design system from scratch, then
+2. Regenerate ShopWave and StudyHub with the design system from scratch, then
    compare before/after screenshots.
-4. Runtime QA: emulator install, per-route screenshots, tap checks, overflow
+3. Runtime QA: emulator install, per-route screenshots, tap checks, overflow
    and text-scale checks; add-to-cart → checkout and enroll → quiz flows.
-5. ~~Deploy the updated native-agent~~ done (`141b583`); still run one fresh
+4. Deploy is done (`141b583`, plus the composite deploy); still run one fresh
    generation to confirm the design system reaches a new project end to end.

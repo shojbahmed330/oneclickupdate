@@ -334,6 +334,124 @@ void main() {
     expect(find.text('62%'), findsOneWidget);
   });
 
+  testWidgets('ServiceCard shows details and opens', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      wrap(
+        ServiceCard(
+          name: 'Deep cleaning',
+          durationLabel: '90 min',
+          priceLabel: '৳ 1,500',
+          onTap: () => taps++,
+        ),
+      ),
+    );
+
+    expect(find.text('90 min · ৳ 1,500'), findsOneWidget);
+    await tester.tap(find.text('Deep cleaning'));
+    await tester.pump();
+    expect(taps, 1);
+  });
+
+  testWidgets('SlotTile ignores taps when unavailable', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(
+      wrap(
+        SlotTile(
+          timeLabel: '10:00 AM',
+          available: false,
+          onTap: () => taps++,
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('10:00 AM'));
+    await tester.pump();
+    expect(taps, 0);
+  });
+
+  testWidgets('BookingTile shows status', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        const BookingTile(
+          title: 'Home cleaning',
+          dateLabel: '5 Dec, 10:00 AM',
+          statusLabel: 'Confirmed',
+          statusTone: AppBadgeTone.success,
+        ),
+      ),
+    );
+
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('5 Dec, 10:00 AM'), findsOneWidget);
+  });
+
+  testWidgets('TransactionTile signs credit and debit', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        const Column(
+          children: [
+            TransactionTile(title: 'Salary', amountLabel: '2,000', isCredit: true),
+            TransactionTile(title: 'Groceries', amountLabel: '450'),
+          ],
+        ),
+      ),
+    );
+
+    expect(find.text('+2,000'), findsOneWidget);
+    expect(find.text('-450'), findsOneWidget);
+  });
+
+  testWidgets('BalanceCard shows label and amount', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        const BalanceCard(
+          label: 'Total balance',
+          amountLabel: '৳ 12,400',
+          changeLabel: '+8% this month',
+        ),
+      ),
+    );
+
+    expect(find.text('Total balance'), findsOneWidget);
+    expect(find.text('৳ 12,400'), findsOneWidget);
+    expect(find.text('+8% this month'), findsOneWidget);
+  });
+
+  testWidgets('MetricCard shows the value and delta', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        const SizedBox(
+          width: 220,
+          child: MetricCard(
+            label: 'Revenue',
+            value: '৳ 84,200',
+            deltaLabel: '12% vs last month',
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Revenue'), findsOneWidget);
+    expect(find.text('৳ 84,200'), findsOneWidget);
+    expect(find.text('12% vs last month'), findsOneWidget);
+  });
+
+  testWidgets('ActivityTile shows the actor initial', (tester) async {
+    await tester.pumpWidget(
+      wrap(
+        const ActivityTile(
+          actor: 'Nadia',
+          action: 'created a task',
+          timeLabel: '2h',
+        ),
+      ),
+    );
+
+    expect(find.text('N'), findsOneWidget);
+    expect(find.text('created a task'), findsOneWidget);
+  });
+
   testWidgets('theme exposes semantic colours and the studio font', (
     tester,
   ) async {

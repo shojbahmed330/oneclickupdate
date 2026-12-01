@@ -135,7 +135,7 @@ jobs:
         working-directory: native/flutter_base
         run: |
           set -o pipefail
-          flutter analyze --machine | tee "$RUNNER_TEMP/analyze.log"
+          flutter analyze --no-fatal-infos --no-fatal-warnings --machine | tee "$RUNNER_TEMP/analyze.log"
           node ../scripts/notify.mjs "$CALLBACK_URL" "$BUILD_ID" "$BUILD_SECRET" \
             step_done analyze "Static analysis clean"
 

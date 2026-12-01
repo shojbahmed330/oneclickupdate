@@ -130,10 +130,11 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
   raw `TextStyle(fontSize:)` and a missing design-system import are warnings.
 - `src/lib/native/types.ts` mirrors the new fields; the screen cap was raised
   from 8 to 30 to match the backend (12–25 recommended).
-- Existing projects are upgraded in place by `ensureDesignSystem`: missing
-  design-system files are added, `theme.dart` is rewired while keeping the
-  project's seed colour, and the font declarations are added to `pubspec.yaml`.
-  Generated screens are never overwritten.
+- Existing projects are upgraded in place by `ensureDesignSystem`: missing or
+  stale design-system files are refreshed from the pinned base, `theme.dart`
+  is rewired while keeping the project's seed colour, and the font
+  declarations are added to `pubspec.yaml`. Generated screens are never
+  overwritten.
 
 ---
 

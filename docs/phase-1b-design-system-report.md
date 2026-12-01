@@ -364,13 +364,13 @@ automatically before QA and before final QA, so they can no longer fail a run:
 
 ## 7. Remaining in the phase
 
-1. ~~Blueprint catalog + contract conformance~~ done; still add screenshot
-   review and tighten state conformance from warnings to errors after a live
-   run.
-2. Regenerate ShopWave and StudyHub with the design system from scratch, then
-   compare before/after screenshots.
-3. Runtime QA: emulator install, per-route screenshots, tap checks, overflow
-   and text-scale checks; add-to-cart → checkout and enroll → quiz flows.
-4. Deploy is done (`3e994fc`); the live StudyHub edit proves the upgrade path.
-   Still run one fresh generation to confirm a new project starts with the
-   design system from the first screen.
+1. Per-component goldens: light/dark × en/bn for every primitive and
+   composite (the aggregate galleries are done; per-component files are not).
+2. Screenshot review, then tighten state conformance from warnings to errors
+   after one live generation.
+3. Regenerate **one** representative app with the design system (not both, to
+   control token cost) and compare before/after screenshots.
+4. Flow tests: add-to-cart → checkout, enroll → lesson → quiz, auth, booking.
+5. Runtime QA: emulator install, per-route screenshots, tap/overflow/text-scale
+   checks.
+6. One fresh live generation after the final deploy to prove end-to-end.

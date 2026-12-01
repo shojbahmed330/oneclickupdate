@@ -38,8 +38,13 @@ Shape:
 }
 
 Rules:
-- 3 to 8 screens. The first screen is the home route "/".
-- Every screen needs at least one real purpose; no placeholder screens.
+- 12 to 25 screens for a professional app. Include auth, home, search/list,
+  detail, form, profile, settings and the app-specific flows. Use fewer only
+  when the user explicitly asks for a small app.
+- Plan a coherent set of screens, not filler. Every screen needs a real
+  purpose; no placeholder screens.
+- Reuse a small set of components and a shared design language; do not invent
+  a different layout for every screen.
 - storage is "local" unless the app truly needs an account or cloud sync.
 - auth is "none" unless sign-in is a core feature.
 - nativeFeatures may only use: camera, gallery, notifications, share, file_picker, geolocation, biometrics, clipboard, url_launcher.

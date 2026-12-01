@@ -33,6 +33,15 @@ export type NativeStepRow = {
   detail: string | null;
 };
 
+export type NativePlanStep = {
+  id: string;
+  step_key: string;
+  label: string;
+  status: string;
+  detail: string | null;
+  step_order: number;
+};
+
 async function authHeaders(): Promise<Record<string, string>> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -149,6 +158,7 @@ export async function getNativeRunState(runId: string): Promise<{
   run: NativeRunRow | null;
   build: NativeBuildRow | null;
   steps: NativeStepRow[];
+  plan: NativePlanStep[];
 }> {
   const [{ data: run }, { data: builds }] = await Promise.all([
     supabase.from("native_runs").select("*").eq("id", runId).maybeSingle(),
@@ -171,5 +181,13 @@ export async function getNativeRunState(runId: string): Promise<{
     steps = (data ?? []) as NativeStepRow[];
   }
 
-  return { run: (run ?? null) as NativeRunRow | null, build, steps };
+  let plan: NativePlanStep[] = [];
+  const { data: planRows } = await supabase
+    .from("native_plan_steps")
+    .select("*")
+    .eq("run_id", runId)
+    .order("step_order", { ascending: true });
+  plan = (planRows ?? []) as NativePlanStep[];
+
+  return { run: (run ?? null) as NativeRunRow | null, build, steps, plan };
 }

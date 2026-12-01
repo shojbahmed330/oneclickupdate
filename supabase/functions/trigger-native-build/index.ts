@@ -93,6 +93,12 @@ Deno.serve(withSentry("trigger-native-build", async (req) => {
       if (data.status === "cancelled") {
         return jsonResponse({ error: "Run was cancelled" }, 409);
       }
+      if (["spec", "generating", "building", "repairing"].includes(data.status)) {
+        return jsonResponse({
+          error: "not_ready",
+          message: "The app is still being generated or built. Wait for it to finish.",
+        }, 409);
+      }
       run = data;
     }
 
@@ -126,6 +132,18 @@ Deno.serve(withSentry("trigger-native-build", async (req) => {
       .single();
     if (buildError || !build) {
       return jsonResponse({ error: "Could not create build", detail: buildError?.message }, 500);
+    }
+
+    if (runId) {
+      await admin
+        .from("native_plan_steps")
+        .update({
+          status: "running",
+          detail: "Build queued",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("run_id", runId)
+        .eq("step_key", "build");
     }
 
     await admin.from("native_build_steps").insert(

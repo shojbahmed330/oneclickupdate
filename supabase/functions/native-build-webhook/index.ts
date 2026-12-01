@@ -176,6 +176,19 @@ Deno.serve(withSentry("native-build-webhook", async (req) => {
 
   if (plan.runStatus === "ready") {
     const apkUrl = finalApkUrl;
+    if (build.run_id) {
+      const now = new Date().toISOString();
+      await admin.from("native_plan_steps").update({
+        status: "done",
+        detail: "APK uploaded",
+        updated_at: now,
+      }).eq("run_id", build.run_id).eq("step_key", "apk");
+      await admin.from("native_plan_steps").update({
+        status: "done",
+        detail: "APK built",
+        updated_at: now,
+      }).eq("run_id", build.run_id).eq("step_key", "build");
+    }
     await addChatMessage(admin, {
       projectId: build.project_id,
       userId: build.user_id,
@@ -188,6 +201,13 @@ Deno.serve(withSentry("native-build-webhook", async (req) => {
   }
 
   if (plan.runStatus === "failed") {
+    if (build.run_id) {
+      await admin.from("native_plan_steps").update({
+        status: "failed",
+        detail: plan.error?.[0]?.message ?? "Build failed",
+        updated_at: new Date().toISOString(),
+      }).eq("run_id", build.run_id).eq("step_key", "apk");
+    }
     await addChatMessage(admin, {
       projectId: build.project_id,
       userId: build.user_id,

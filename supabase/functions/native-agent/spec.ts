@@ -47,7 +47,7 @@ const appSpecSchema = z.object({
     darkMode: z.boolean(),
     fontFamily: z.string().max(80).optional(),
   }),
-  screens: z.array(screenSchema).min(1).max(8),
+  screens: z.array(screenSchema).min(1).max(30),
   dataModels: z.array(z.object({
     name: z.string().regex(/^[a-z][a-z0-9_]*$/),
     storage: z.enum(["local", "supabase"]),
@@ -279,7 +279,7 @@ async function callOpenRouter(
       model,
       messages,
       temperature: 0.2,
-      max_tokens: 3000,
+      max_tokens: 6000,
       response_format: { type: "json_object" },
     }),
   });

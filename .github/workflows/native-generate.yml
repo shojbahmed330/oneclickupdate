@@ -28,7 +28,7 @@ permissions:
 jobs:
   generate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       RUN_ID: ${{ inputs.run_id }}
       PROJECT_ID: ${{ inputs.project_id }}
@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           SUPABASE_URL="${AGENT_URL%/functions/v1/native-agent}"
-          for i in $(seq 1 12); do
+          for i in $(seq 1 45); do
             echo "=== generation step $i ==="
             RESP=$(curl -fsS -X POST "$AGENT_URL" \
               -H "content-type: application/json" \
@@ -56,10 +56,12 @@ jobs:
             ERROR=$(printf '%s' "$RESP" | jq -r '.error // empty')
 
             if [ "$DONE" = "true" ]; then
-              curl -fsS -X POST "$SUPABASE_URL/functions/v1/trigger-native-build" \
+              # Do not build automatically. Mark the run code_ready and let the
+              # user press Build APK in the Studio.
+              curl -fsS -X POST "$AGENT_URL" \
                 -H "content-type: application/json" \
                 -H "x-native-internal-secret: $INTERNAL_SECRET" \
-                -d "{\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\",\"runId\":\"$RUN_ID\",\"attempt\":$ATTEMPT}"
+                -d "{\"mode\":\"ready\",\"runId\":\"$RUN_ID\",\"projectId\":\"$PROJECT_ID\",\"userId\":\"$USER_ID\"}"
               exit 0
             fi
 

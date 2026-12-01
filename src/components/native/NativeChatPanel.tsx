@@ -4,9 +4,10 @@ import { Loader2, Send, Smartphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { NativePlanChecklist } from "@/components/native/NativePlanChecklist";
 import { NativeStatusCard } from "@/components/native/NativeStatusCard";
 import { useNativeRun } from "@/hooks/useNativeRun";
-import { startNativeEdit } from "@/lib/native/api";
+import { startNativeEdit, triggerNativeBuild } from "@/lib/native/api";
 
 type ChatRow = {
   id: string;
@@ -14,6 +15,9 @@ type ChatRow = {
   content: string;
   created_at: string;
 };
+
+const BUILD_COMMAND =
+  /\b(build|make|create|generate|banao|banai|banate)\b[\s\S]{0,30}\bapk\b|\bapk\b[\s\S]{0,30}\b(build|banao|banai|banate)\b/i;
 
 /** Native projects get their own chat: every message is a change request. */
 export function NativeChatPanel({
@@ -26,6 +30,7 @@ export function NativeChatPanel({
   const [messages, setMessages] = useState<ChatRow[]>([]);
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
+  const [building, setBuilding] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const { setRunId, state, refresh } = useNativeRun(projectId, initialRunId);
@@ -57,7 +62,7 @@ export function NativeChatPanel({
   }, [active, loadMessages]);
 
   useEffect(() => {
-    if (state?.run?.status === "ready" || state?.run?.status === "failed") {
+    if (["ready", "failed", "code_ready"].includes(state?.run?.status ?? "")) {
       void loadMessages();
     }
   }, [state?.run?.status, loadMessages]);
@@ -66,9 +71,37 @@ export function NativeChatPanel({
     endRef.current?.scrollIntoView({ block: "end" });
   }, [messages.length, state?.run?.status]);
 
+  const build = async () => {
+    if (!state?.run || building) return;
+    if (state.run.status === "ready") {
+      setError("The APK is already ready. Use Download APK above.");
+      return;
+    }
+    if (state.run.status !== "code_ready") {
+      setError("The app is not ready to build yet.");
+      return;
+    }
+    setBuilding(true);
+    setError(null);
+    try {
+      await triggerNativeBuild(projectId, state.run.id);
+      await refresh();
+      window.setTimeout(() => void loadMessages(), 1200);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+    } finally {
+      setBuilding(false);
+    }
+  };
+
   const send = async () => {
     const clean = prompt.trim();
-    if (!clean || busy || active) return;
+    if (!clean || busy || building || active) return;
+    if (BUILD_COMMAND.test(clean)) {
+      setPrompt("");
+      await build();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -129,7 +162,13 @@ export function NativeChatPanel({
       </div>
 
       <div className="space-y-2 border-t border-border/60 p-3" data-tour="chat-composer">
-        <NativeStatusCard projectId={projectId} state={state} />
+        <NativePlanChecklist steps={state?.plan ?? []} />
+        <NativeStatusCard
+          projectId={projectId}
+          state={state}
+          onBuild={() => void build()}
+          building={building}
+        />
 
         {error && <p className="text-xs text-destructive">{error}</p>}
 
@@ -142,26 +181,28 @@ export function NativeChatPanel({
               void send();
             }
           }}
-          placeholder="e.g. Make the theme dark navy blue"
+          placeholder="e.g. Add a wishlist screen, or say “build the APK”"
           className="min-h-20 resize-none"
           maxLength={4000}
-          disabled={busy}
+          disabled={busy || building}
         />
         <div className="flex items-center justify-between gap-2">
           <p className="text-[10px] text-muted-foreground">
-            Only the changed files are rebuilt. The app stays.
+            Only the changed files are rewritten. The APK is built only when you ask.
           </p>
           <Button
             size="sm"
             onClick={() => void send()}
-            disabled={busy || active || !prompt.trim()}
+            disabled={busy || building || active || !prompt.trim()}
           >
-            {busy || active ? (
+            {busy || building || active ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
               <Send size={14} />
             )}
-            <span className="ml-1.5">{active ? "Building…" : "Send change"}</span>
+            <span className="ml-1.5">
+              {active ? "Working…" : building ? "Building…" : "Send change"}
+            </span>
           </Button>
         </div>
       </div>

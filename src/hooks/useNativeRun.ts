@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import {
   getNativeRunState,
   type NativeBuildRow,
+  type NativePlanStep,
   type NativeRunRow,
   type NativeStepRow,
 } from "@/lib/native/api";
@@ -12,6 +13,7 @@ export type NativeRunState = {
   run: NativeRunRow | null;
   build: NativeBuildRow | null;
   steps: NativeStepRow[];
+  plan: NativePlanStep[];
 };
 
 const ACTIVE = ["spec", "generating", "building", "repairing"];

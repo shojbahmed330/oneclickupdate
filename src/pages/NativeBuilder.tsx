@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Download, Loader2, Smartphone, Sparkles } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Rocket, Smartphone, Sparkles } from "lucide-react";
 
 import { useAuth } from "@/hooks/useAuth";
 import { createProject } from "@/lib/store";
@@ -14,7 +14,7 @@ import {
   type NativeStepRow,
 } from "@/lib/native/api";
 
-type Phase = "idle" | "spec" | "generating" | "building" | "ready" | "failed";
+type Phase = "idle" | "spec" | "generating" | "review" | "building" | "ready" | "failed";
 
 type SpecSummary = {
   appName?: string;
@@ -39,6 +39,7 @@ const PHASE_LABEL: Record<Phase, string> = {
   idle: "Describe the app you want",
   spec: "Reading your idea…",
   generating: "Writing the Flutter app…",
+  review: "Code is ready — build the APK when you're satisfied",
   building: "Building the APK (with automatic repair)…",
   ready: "Your APK is ready",
   failed: "The build could not finish",
@@ -53,6 +54,7 @@ const NativeBuilder = () => {
   const [prompt, setPrompt] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
   const [runId, setRunId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(null);
   const [spec, setSpec] = useState<SpecSummary | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [steps, setSteps] = useState<NativeStepRow[]>([]);
@@ -83,6 +85,10 @@ const NativeBuilder = () => {
           setPhase("ready");
           return;
         }
+        if (state.run?.status === "code_ready") {
+          setPhase((current) => (current === "building" ? current : "review"));
+          return;
+        }
         if (state.run?.status === "failed") {
           setError(state.run.error?.[0]?.message ?? "The build failed.");
           setPhase("failed");
@@ -94,7 +100,7 @@ const NativeBuilder = () => {
           state.run.created_at
         ) {
           const started = Date.parse(state.run.created_at);
-          if (Number.isFinite(started) && Date.now() - started > 12 * 60_000) {
+          if (Number.isFinite(started) && Date.now() - started > 50 * 60_000) {
             setError("Generation timed out. Please try again.");
             setPhase("failed");
             return;
@@ -137,6 +143,7 @@ const NativeBuilder = () => {
       const project = projectParam
         ? { id: projectParam }
         : await createProject(nameFromPrompt(clean), clean.slice(0, 200));
+      setProjectId(project.id);
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -173,10 +180,7 @@ const NativeBuilder = () => {
 
       if (startedSpec) setSpec(startedSpec as SpecSummary);
       setRunId(startedRunId);
-      setPhase(background ? "generating" : "building");
-      if (!background) {
-        await triggerNativeBuild(project.id, startedRunId);
-      }
+      setPhase(background ? "generating" : "review");
     } catch (caught) {
       if ((caught as Error).name === "AbortError") return;
       setError(caught instanceof Error ? caught.message : String(caught));
@@ -186,11 +190,24 @@ const NativeBuilder = () => {
     }
   };
 
+  const buildNow = async () => {
+    if (!projectId || !runId) return;
+    setPhase("building");
+    setError(null);
+    try {
+      await triggerNativeBuild(projectId, runId);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : String(caught));
+      setPhase("review");
+    }
+  };
+
   const reset = () => {
     abortRef.current?.abort();
     setPhase("idle");
     setPrompt("");
     setRunId(null);
+    setProjectId(null);
     setSpec(null);
     setLogs([]);
     setSteps([]);
@@ -312,6 +329,8 @@ const NativeBuilder = () => {
             <div className="flex items-center gap-2">
               {phase === "ready" ? (
                 <Download className="h-4 w-4 text-emerald-500" />
+              ) : phase === "review" ? (
+                <Rocket className="h-4 w-4 text-primary" />
               ) : (
                 <Loader2
                   className={`h-4 w-4 ${phase === "failed" || phase === "idle" ? "text-muted-foreground" : "animate-spin text-primary"}`}
@@ -325,6 +344,12 @@ const NativeBuilder = () => {
               </p>
             )}
             {error && <p className="mt-3 text-xs text-destructive">{error}</p>}
+            {phase === "review" && (
+              <Button className="mt-4 h-11 w-full" onClick={() => void buildNow()}>
+                <Rocket className="mr-2 h-4 w-4" />
+                Build APK
+              </Button>
+            )}
             {apkUrl && (
               <a href={apkUrl} download target="_blank" rel="noreferrer">
                 <Button className="mt-4 h-11 w-full bg-emerald-600 text-white hover:bg-emerald-500">

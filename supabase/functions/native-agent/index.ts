@@ -27,8 +27,14 @@ import {
 import { runNativeAgent } from "./runNativeAgent.ts";
 import { runDirectStep, runRepairStep } from "./step.ts";
 import { applyThemeEdit, EditUnsupported } from "./edit.ts";
+import {
+  createPlanSteps,
+  generationPlan,
+  planKeyForStep,
+  updatePlanStep,
+} from "./plan.ts";
 
-type AgentMode = "generate" | "repair" | "step" | "fail" | "edit";
+type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready";
 
 type AgentBody = {
   projectId?: string;
@@ -74,7 +80,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
   const mode: AgentMode =
     body.mode === "repair" || body.mode === "step" || body.mode === "fail" ||
-      body.mode === "edit"
+      body.mode === "edit" || body.mode === "ready"
       ? body.mode
       : "generate";
   const prompt = String(body.prompt ?? "").slice(0, 4000);
@@ -134,8 +140,6 @@ Deno.serve(withSentry("native-agent", async (req) => {
     if (workspace.size === 0) {
       return jsonResponse({ error: "This project has no generated files yet." }, 400);
     }
-    const internalSecret = Deno.env.get("NATIVE_INTERNAL_SECRET");
-    if (!internalSecret) return jsonResponse({ error: "Worker is not configured" }, 500);
     try {
       const result = await applyThemeEdit(admin, {
         projectId,
@@ -143,8 +147,6 @@ Deno.serve(withSentry("native-agent", async (req) => {
         prompt,
         spec: specRow.spec as Record<string, unknown>,
         workspace,
-        supabaseUrl,
-        internalSecret,
       });
       return jsonResponse(result);
     } catch (error) {
@@ -162,7 +164,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
   }
 
   // ── Worker step / failure reporting ───────────────────────────────────
-  if (mode === "step" || mode === "fail") {
+  if (mode === "step" || mode === "fail" || mode === "ready") {
     if (!isInternal) return jsonResponse({ error: "Forbidden" }, 403);
     const runId = body.runId;
     if (!runId) return jsonResponse({ error: "runId required" }, 400);
@@ -194,6 +196,28 @@ Deno.serve(withSentry("native-agent", async (req) => {
         role: "assistant",
         content: `Native generation failed: ${message}`,
         metadata: { runId },
+      }).catch(() => {});
+      return jsonResponse({ ok: true });
+    }
+
+    if (mode === "ready") {
+      if (run.status === "ready") return jsonResponse({ ok: true });
+      await updateRun(admin, runId, {
+        status: "code_ready",
+        stage: "code_ready",
+      });
+      await updatePlanStep(admin, runId, "build", {
+        status: "pending",
+        detail: "Waiting for your approval",
+      });
+      await addChatMessage(admin, {
+        projectId,
+        userId,
+        role: "assistant",
+        content:
+          "I finished everything in the plan. Review the checklist, then press " +
+          "Build APK when you want an APK. I won't build it automatically.",
+        metadata: { runId, readyToBuild: true },
       }).catch(() => {});
       return jsonResponse({ ok: true });
     }
@@ -275,6 +299,17 @@ Deno.serve(withSentry("native-agent", async (req) => {
       });
 
     await saveProjectFiles(admin, projectId, userId, workspace);
+
+    if (!repair) {
+      const planKey = planKeyForStep(spec, Number(run.generation_step ?? 0));
+      if (planKey && planKey !== "spec") {
+        const status = result.error ? "failed" : (result.done || result.wrote ? "done" : "running");
+        await updatePlanStep(admin, runId, planKey, {
+          status,
+          detail: result.error ?? null,
+        });
+      }
+    }
 
     const totalSteps = repair ? 2 : spec.screens.length + 5;
     const patch: Record<string, unknown> = {
@@ -364,6 +399,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         stage: "generate",
         generation_step: 0,
       });
+      await createPlanSteps(admin, projectId, runId, generationPlan(spec));
 
       await addChatMessage(admin, {
         projectId,

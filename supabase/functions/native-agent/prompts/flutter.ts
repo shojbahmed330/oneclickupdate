@@ -14,25 +14,32 @@ export type PromptInput = {
 const BASE_CONTRACT = `Pinned Flutter base (do not re-scaffold):
 - lib/main.dart installs error handlers and runs OneClickApp.
 - lib/app/app.dart owns MaterialApp.router, ProviderScope, theme and locales.
-- lib/app/router.dart exports appRouter; add one GoRoute per screen there.
+- lib/app/router.dart exports appRouterProvider; add one GoRoute per screen there.
 - lib/app/theme.dart exports kSeedColor and buildLightTheme/buildDarkTheme.
 - lib/core/i18n.dart: AppLocalizations.of(context).t('key'), with _en and _bn maps.
 - lib/core/storage/local_db.dart: Drift LocalDb + AppSettings table. Add tables and list them in @DriftDatabase(tables: [...]).
 - lib/core/widgets/app_scaffold.dart: shared Scaffold shell.
 - lib/features/home/home_screen.dart: first screen.
 
-Hard rules:
-- Complete, compiling Dart with null safety. No TODO placeholders.
-- go_router for navigation; every screen has a route.
-- Riverpod for state (ConsumerWidget / Provider). Riverpod 3: read an
-  AsyncValue with .value (never valueOrNull); use .when(...) for UI.
+Professional rules:
+- Build 12-25 screens for a professional app. Auth, home, search/list, detail,
+  form, profile, settings and the app-specific flows. No filler screens.
+- One design language: Material 3 colorScheme, one spacing scale, one card
+  style, one button style. Never hardcode a colour; use colorScheme.
+- Every data screen has loading, empty, error and success states.
+- Reuse private widgets inside the file; put genuinely shared widgets in
+  lib/core/widgets/ only when a later screen can import them.
+- Navigation: one GoRoute per screen; use context.go / context.push. If the app
+  has 4+ primary sections, generate a NavigationBar shell.
+- Keep build() free of business logic; put state in Riverpod providers.
+- Accessibility: 48dp tap targets, Semantics on icon-only buttons, readable
+  contrast, no overflow on small screens.
 - Local-first user data in Drift. Never SharedPreferences for user data.
-- Material 3, Theme.of(context), SafeArea, scrollable bodies, no overflow.
 - Every visible string exists in both _en and _bn.
 - Never write .g.dart files; CI runs build_runner.
 - Never edit android/, pubspec.yaml, .github/ or generated files.
 - No new dependencies. No analytics, ads or tracking.
-- Secrets are names only, requested with request_secret.`;
+- Cloud/Supabase is not enabled in this base yet; keep data local.`;
 
 const GENERATION_RULES = `Build the app described by the spec. The shell files above are
 current in the workspace: do NOT call read_file on router.dart, i18n.dart,

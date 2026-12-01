@@ -3,6 +3,7 @@
 // lib/app/theme.dart, and triggers a rebuild.
 
 import { parseColor } from "./colors.ts";
+import { createPlanSteps, editPlan } from "./plan.ts";
 import {
   addChatMessage,
   createNativeRun,
@@ -25,8 +26,6 @@ export type ThemeEditInput = {
   prompt: string;
   spec: Record<string, unknown>;
   workspace: Workspace;
-  supabaseUrl: string;
-  internalSecret: string;
 };
 
 export type ThemeEditResult = {
@@ -91,10 +90,16 @@ export async function applyThemeEdit(
     stage: "edit",
   });
   await updateRun(admin, runId, {
-    status: "building",
-    stage: "build",
+    status: "code_ready",
+    stage: "code_ready",
     spec_id: specId,
   });
+  await createPlanSteps(
+    admin,
+    input.projectId,
+    runId,
+    editPlan(`Theme colour ${seedColor}`),
+  );
 
   await addChatMessage(admin, {
     projectId: input.projectId,
@@ -104,51 +109,13 @@ export async function applyThemeEdit(
     metadata: { runId, edit: "theme" },
   });
 
-  let buildStarted = false;
-  let detail = "";
-  try {
-    const response = await fetch(`${input.supabaseUrl}/functions/v1/trigger-native-build`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-native-internal-secret": input.internalSecret,
-      },
-      body: JSON.stringify({
-        projectId: input.projectId,
-        userId: input.userId,
-        runId,
-        attempt: 1,
-      }),
-    });
-    buildStarted = response.ok;
-    if (!response.ok) detail = (await response.text()).slice(0, 300);
-  } catch (error) {
-    detail = error instanceof Error ? error.message : String(error);
-  }
-
-  if (!buildStarted) {
-    const message = `The theme changed, but the APK build could not start: ${detail || "unknown error"}`;
-    await updateRun(admin, runId, {
-      status: "failed",
-      error: [{ stage: "build", message }],
-      finished_at: new Date().toISOString(),
-    });
-    await addChatMessage(admin, {
-      projectId: input.projectId,
-      userId: input.userId,
-      role: "assistant",
-      content: message,
-      metadata: { runId, edit: "theme" },
-    }).catch(() => {});
-    throw new Error(message);
-  }
-
   await addChatMessage(admin, {
     projectId: input.projectId,
     userId: input.userId,
     role: "assistant",
     content:
-      `Theme colour changed to ${seedColor}. Everything else stays as it is — rebuilding the APK now.`,
+      `Theme colour changed to ${seedColor}. Everything else stays as it is. ` +
+      "Review the change, then press Build APK when you want a new APK.",
     metadata: { runId, edit: "theme", seedColor },
   });
 
@@ -157,6 +124,6 @@ export async function applyThemeEdit(
     seedColor,
     spec,
     changedFiles: [THEME_PATH],
-    buildStarted,
+    buildStarted: false,
   };
 }

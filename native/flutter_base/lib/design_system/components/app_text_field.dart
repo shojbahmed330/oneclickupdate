@@ -22,6 +22,7 @@ class AppTextField extends StatelessWidget {
     this.autofocus = false,
     this.onChanged,
     this.onFieldSubmitted,
+    this.onTap,
     this.validator,
   });
 
@@ -41,6 +42,7 @@ class AppTextField extends StatelessWidget {
   final bool autofocus;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onFieldSubmitted;
+  final VoidCallback? onTap;
   final FormFieldValidator<String>? validator;
 
   @override
@@ -64,6 +66,7 @@ class AppTextField extends StatelessWidget {
           autofocus: autofocus,
           onChanged: onChanged,
           onFieldSubmitted: onFieldSubmitted,
+          onTap: onTap,
           validator: validator,
           decoration: InputDecoration(
             hintText: hint,

@@ -13,6 +13,12 @@ import { missingKeys } from "./i18nKeys.ts";
 import { fixDetailRouteParams } from "./routes.ts";
 import { fixSignupHash } from "./auth.ts";
 import { fixNoArgRoutes, removeStrayDriftImports } from "./cleanup.ts";
+import {
+  fixDartSource,
+  fixDartWorkspace,
+  fixLocalDbSchema,
+  removeStaleSeed,
+} from "./dartFixes.ts";
 import { ensureDesignSystem } from "./persist.ts";
 
 export type StepInput = {
@@ -68,7 +74,12 @@ function cleanDart(content: string): string {
 
 /** Drift imports are not transitive; add the import when a screen uses helpers. */
 function ensureDriftImport(content: string): string {
-  if (content.includes("package:drift/drift.dart")) return content;
+  if (content.includes("package:drift/drift.dart")) {
+    return content.replace(
+      /import\s+'package:drift\/drift\.dart';/g,
+      "import 'package:drift/drift.dart' hide Column;",
+    );
+  }
   // Only data-aware files need the drift import. A stray import in a widget
   // file makes Column/Table ambiguous.
   if (!content.includes("local_db.dart")) return content;
@@ -79,10 +90,12 @@ function ensureDriftImport(content: string): string {
   for (let i = 0; i < lines.length; i++) {
     if (lines[i].trim().startsWith("import ")) lastImport = i;
   }
+  // Drift exports a Column class too; hide it so Flutter's Column wins.
+  const driftImport = "import 'package:drift/drift.dart' hide Column;";
   if (lastImport >= 0) {
-    lines.splice(lastImport + 1, 0, "import 'package:drift/drift.dart';");
+    lines.splice(lastImport + 1, 0, driftImport);
   } else {
-    lines.unshift("import 'package:drift/drift.dart';");
+    lines.unshift(driftImport);
   }
   return lines.join("\n");
 }
@@ -175,7 +188,11 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
       if (!dart.includes("@DriftDatabase") || !dart.includes("class LocalDb")) {
         throw new Error("local_db.dart was not returned");
       }
-      input.workspace.set("lib/core/storage/local_db.dart", dart);
+      removeStaleSeed(input.workspace);
+      input.workspace.set(
+        "lib/core/storage/local_db.dart",
+        fixLocalDbSchema(dart),
+      );
       return { done: false, nextStep: 1, wrote: true, tokens, cost };
     } catch (error) {
       return {
@@ -275,7 +292,10 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
           `no Dart class returned (len ${last.length}): ${last.slice(0, 300)}`,
         );
       }
-      input.workspace.set(target.path, ensureDriftImport(dart));
+      input.workspace.set(
+        target.path,
+        fixDartSource(ensureDriftImport(dart)),
+      );
       return {
         done: false,
         nextStep: input.step + 1,
@@ -369,6 +389,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
 
   // n+2. QA.
   if (input.step === qaStep) {
+    fixDartWorkspace(input.workspace);
     await repairI18n();
     const qa = validateNativeProject(input.workspace, input.spec.screens);
     const dbError = qa.ok ? persistenceError(input) : null;
@@ -462,6 +483,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
 
   // n+4. Final QA.
   if (input.step === finalQaStep) {
+    fixDartWorkspace(input.workspace);
     await repairI18n();
     const qa = validateNativeProject(input.workspace, input.spec.screens);
     const dbError = qa.ok ? persistenceError(input) : null;
@@ -487,6 +509,7 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
   // Mechanical fixes first: they are free and cover the common build breaks.
   let mechanical = 0;
   if (ensureDesignSystem(input.workspace)) mechanical++;
+  mechanical += fixDartWorkspace(input.workspace).length;
   mechanical += removeStrayDriftImports(input.workspace).length;
   mechanical += fixNoArgRoutes(input.workspace).length;
   mechanical += fixDetailRouteParams(input.workspace).length;
@@ -595,7 +618,7 @@ export async function runRepairStep(input: StepInput): Promise<StepResult> {
           `no Dart class returned (len ${lastContent.length}): ${lastContent.slice(0, 300)}`,
         );
       }
-      input.workspace.set(file, ensureDriftImport(dart));
+      input.workspace.set(file, fixDartSource(ensureDriftImport(dart)));
       return { done: false, nextStep: input.step + 1, wrote: true, tokens, cost };
     } catch (error) {
       return {

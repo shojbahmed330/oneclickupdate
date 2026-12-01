@@ -8,6 +8,7 @@ class AppChip extends StatelessWidget {
     required this.label,
     this.selected = false,
     this.onSelected,
+    this.onTap,
     this.onDeleted,
     this.icon,
   });
@@ -15,13 +16,16 @@ class AppChip extends StatelessWidget {
   final String label;
   final bool selected;
   final ValueChanged<bool>? onSelected;
+
+  /// Compatibility alias for generated screens that use `onTap`.
+  final VoidCallback? onTap;
   final VoidCallback? onDeleted;
   final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if (onSelected == null) {
+    if (onSelected == null && onTap == null) {
       return Chip(
         label: Text(label),
         avatar: icon == null ? null : Icon(icon, size: 16),
@@ -32,7 +36,8 @@ class AppChip extends StatelessWidget {
     return FilterChip(
       label: Text(label),
       selected: selected,
-      onSelected: onSelected,
+      onSelected: onSelected ??
+          (onTap == null ? null : (_) => onTap!()),
       avatar: icon == null ? null : Icon(icon, size: 16),
       showCheckmark: false,
       selectedColor: theme.colorScheme.primaryContainer,

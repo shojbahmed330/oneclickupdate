@@ -36,6 +36,11 @@ import { fixDetailRouteParams } from "./routes.ts";
 import { fixSignupHash } from "./auth.ts";
 import { fixNoArgRoutes, removeStrayDriftImports } from "./cleanup.ts";
 import {
+  fixDartWorkspace,
+  fixLocalDbSchema,
+  removeStaleSeed,
+} from "./dartFixes.ts";
+import {
   createPlanSteps,
   editPlan,
   generationPlan,
@@ -373,33 +378,41 @@ Deno.serve(withSentry("native-agent", async (req) => {
   if (mode === "cleanup") {
     const workspace = await loadProjectFiles(admin, projectId);
     if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
-    const changed = [
-      ...new Set([
-        ...removeStrayDriftImports(workspace),
-        ...fixNoArgRoutes(workspace),
-      ]),
-    ];
-    if (changed.length === 0) return jsonResponse({ ok: true, changed: [] });
+    const changed = new Set<string>();
+    for (const path of removeStrayDriftImports(workspace)) changed.add(path);
+    for (const path of fixNoArgRoutes(workspace)) changed.add(path);
+    for (const path of removeStaleSeed(workspace)) changed.add(path);
+    for (const path of fixDartWorkspace(workspace)) changed.add(path);
+    const db = workspace.get("lib/core/storage/local_db.dart");
+    if (db) {
+      const fixed = fixLocalDbSchema(db);
+      if (fixed !== db) {
+        workspace.set("lib/core/storage/local_db.dart", fixed);
+        changed.add("lib/core/storage/local_db.dart");
+      }
+    }
+    const paths = [...changed];
+    if (paths.length === 0) return jsonResponse({ ok: true, changed: [] });
     await saveProjectFiles(admin, projectId, userId, workspace);
 
     const runId = await createNativeRun(admin, {
       projectId,
       userId,
-      prompt: "Remove stray Drift imports",
+      prompt: "Deterministic code repairs",
       model: "cleanup",
       specId: null,
       stage: "edit",
     });
     await updateRun(admin, runId, { status: "code_ready", stage: "code_ready" });
-    await createPlanSteps(admin, projectId, runId, editPlan(`Cleaned ${changed.length} files`));
+    await createPlanSteps(admin, projectId, runId, editPlan(`Cleaned ${paths.length} files`));
     await addChatMessage(admin, {
       projectId,
       userId,
       role: "assistant",
-      content: `Removed stray Drift imports from ${changed.join(", ")}. Build the APK when ready.`,
-      metadata: { runId, cleanup: changed },
+      content: `Applied deterministic code repairs to ${paths.join(", ")}. Build the APK when ready.`,
+      metadata: { runId, cleanup: paths },
     });
-    return jsonResponse({ runId, changed });
+    return jsonResponse({ runId, changed: paths });
   }
 
   // ── Worker step / failure reporting ───────────────────────────────────

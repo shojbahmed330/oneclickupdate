@@ -35,7 +35,12 @@ class AppSizes {
   static const double buttonLarge = 56;
   static const double icon = 24;
   static const double iconSmall = 18;
+  static const double iconSm = 18;
+  static const double iconMd = 20;
+  static const double iconLg = 32;
   static const double avatar = 40;
+  static const double avatarSm = 32;
+  static const double avatarLg = 56;
   static const double maxContent = 720;
   static const double maxForm = 520;
 }

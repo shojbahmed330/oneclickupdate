@@ -17,6 +17,7 @@ class AppButton extends StatelessWidget {
     this.size = AppButtonSize.medium,
     this.icon,
     this.loading = false,
+    this.isLoading,
     this.fullWidth = false,
   });
 
@@ -26,6 +27,9 @@ class AppButton extends StatelessWidget {
   final AppButtonSize size;
   final IconData? icon;
   final bool loading;
+
+  /// Compatibility alias for generated screens that use `isLoading`.
+  final bool? isLoading;
   final bool fullWidth;
 
   double get _height => switch (size) {
@@ -37,12 +41,13 @@ class AppButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final enabled = onPressed != null && !loading;
+    final busy = loading || (isLoading ?? false);
+    final enabled = onPressed != null && !busy;
     final child = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (loading)
+        if (busy)
           SizedBox(
             width: AppSizes.iconSmall,
             height: AppSizes.iconSmall,
@@ -56,7 +61,7 @@ class AppButton extends StatelessWidget {
           )
         else if (icon != null)
           Icon(icon, size: AppSizes.iconSmall),
-        if (loading || icon != null) const SizedBox(width: AppSpacing.sm),
+        if (busy || icon != null) const SizedBox(width: AppSpacing.sm),
         Flexible(
           child: Text(
             label,

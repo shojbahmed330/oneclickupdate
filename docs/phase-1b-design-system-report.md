@@ -186,6 +186,43 @@ kill the whole run.
 This is the first green 15-screen generation on the new design-system base and
 contract gate.
 
+### Generated app compile + real screen screenshots
+
+The generated project was assembled locally with
+`scripts/assemble-generated.mjs` (downloaded files over the browser, no token
+in shell history), then `build_runner` + `flutter analyze` were run.
+
+- First analyze: **171 errors**. About 150 were a stale `seed_data.dart` from
+  an older schema; the rest were model/API mismatches.
+- Deterministic repairs added to the generator:
+  - stale demo seed removed when a new generation rewrites the schema;
+  - drift import hides Flutter's `Column`;
+  - `OrderingTerm(asc:/desc:)` rewritten to `OrderingTerm.asc/desc(...)`;
+  - `titleEn/contentEn/bodyEn/...` aliased to the base schema columns;
+  - nullable Bangla titles fall back to the base title;
+  - redundant `.userId` filters and an unsupported compound Drift predicate
+    removed;
+  - Flutter's `Notification` hidden when the local DB class is used;
+  - `@DataClassName('Quiz')` for the `Quizzes` table;
+  - test DB hook restored;
+  - `AppSizes` aliases (`iconMd`, `iconLg`, `avatarLg`), `AppButton.isLoading`,
+    `AppTextField.onTap`, `AppChip.onTap`.
+- After the repairs: **0 analyzer errors**, and `flutter test` in the generated
+  project passes (39 tests incl. i18n coverage).
+
+Actual generated-screen goldens (in-memory Drift DB seeded with demo rows):
+
+- `docs/phase-1b-generated-screens/generated_dashboard.png`
+- `docs/phase-1b-generated-screens/generated_courses.png`
+- `docs/phase-1b-generated-screens/generated_quizzes.png`
+- `docs/phase-1b-generated-screens/generated_progress.png`
+- `docs/phase-1b-generated-screens/generated_notifications.png`
+- `docs/phase-1b-generated-screens/generated_profile.png`
+- `docs/phase-1b-generated-screens/generated_settings.png`
+
+These are rendered from the generated screen widgets, not design-system
+mocks. Phone/emulator runtime QA is still separate.
+
 ---
 
 ## 4. Verification (local)
@@ -197,7 +234,7 @@ contract gate.
 | 320 dp / 2x text scale | no overflow exception |
 | Golden regeneration | 150 goldens: 144 component variants (36 × light/dark × en/bn) + 6 galleries/screens |
 | `npx deno check` (native-agent) | pass |
-| `deno test` (native-agent) | **80 passed, 0 failed** |
+| `deno test` (native-agent) | **86 passed, 0 failed** |
 | Vercel deploy `141b583` | **success** (functions deployed) |
 | Vercel deploy `3e994fc` | **success** (upgrade path deployed); flag removed in `6be01eb` |
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
@@ -384,7 +421,7 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Machine-readable 6×15 blueprint catalog
 - [x] Contract conformance QA (structural errors, state/navigation warnings)
 - [x] Exact screen-class validation (live run caught an incomplete screen)
-- [x] Deno tests (80) + `tsc` + web tests (6) pass
+- [x] Deno tests (86) + `tsc` + web tests (6) pass
 - [x] Project-wise screen sizing + deterministic utility scope guard
 - [x] i18n gate auto-repairs missing keys before QA/final QA
 - [x] Repair runs auto-rebuild the user-approved APK (bounded retries)
@@ -395,7 +432,9 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Live edit upgraded StudyHub in place (DS files, theme, fonts)
 - [x] Live theme edit refreshed stale DS files (AppNavBar) with no model call
 - [x] Fresh 15-screen StudyHub generation reached `code_ready` (run 2fb0a909)
-- [ ] Actual generated-screen screenshots + emulator runtime QA
+- [x] Generated app compiles locally: 171 → 0 analyzer errors after fixes
+- [x] Actual generated-screen screenshots (7 screens)
+- [ ] Phone/emulator runtime QA (APK needs explicit build approval)
 
 ## 7. Remaining in the phase
 
@@ -406,6 +445,7 @@ automatically before QA and before final QA, so they can no longer fail a run:
 3. Regenerate **one** representative app with the design system (not both, to
    control token cost) and compare before/after screenshots.
 4. Flow tests: add-to-cart → checkout, enroll → lesson → quiz, auth, booking.
-5. Runtime QA: emulator install, per-route screenshots, tap/overflow/text-scale
-   checks.
-6. One fresh live generation after the final deploy to prove end-to-end.
+5. Runtime QA on the connected phone: install the explicitly approved APK,
+   per-route screenshots, tap/overflow/text-scale checks.
+6. One fresh live generation after the deterministic fixes deploy, then repeat
+   the local compile check to confirm 0 analyzer errors without manual edits.

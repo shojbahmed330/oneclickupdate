@@ -153,6 +153,9 @@ The spec now carries an `archetype` (`commerce`, `learning`, `booking`,
 | Vercel deploy `60bec1f` | **success** (AppNavBar + refresh path); flag removed in `9cd5d04` |
 | Vercel deploy `b9640d7` | **success** (project-wise sizing + i18n repair) |
 | Vercel deploy `77604b3` | **success** (utility scope guard); flag removed in `dfa6c18` |
+| Vercel deploy `00dd91e` | **success** (repair status + auto-rebuild) |
+| Vercel deploy `3c74379` | **success** (repair-pass i18n) |
+| Vercel deploy `58f1b60` | **success** (real analyzer error in chat); flag removed in `0277632` |
 | `npx tsc --noEmit` | pass |
 | `vitest` (web) | **6 passed** (run from the real path; the `C:\dev` junction breaks Vite's setup-file resolution, pre-existing) |
 
@@ -276,6 +279,8 @@ Fixes:
   analyzer;
 - if repairs stop, the chat now shows the **last build error**, not the generic
   "Generation worker failed";
+- the build-failure chat itself now includes the first analyzer lines from the
+  raw build log, instead of only "Native build failed";
 - i18n is repaired before every QA/final QA, so a missing key can no longer
   kill the run.
 

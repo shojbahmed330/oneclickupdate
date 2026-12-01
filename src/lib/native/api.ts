@@ -107,8 +107,7 @@ export async function startNativeRun(args: {
 export async function triggerNativeBuild(
   projectId: string,
   runId: string,
-): Promise<string> {
-  const response = await fetch(
+): Promise<string> {  const response = await fetch(
     `${SUPABASE_URL}/functions/v1/trigger-native-build`,
     {
       method: "POST",
@@ -121,6 +120,29 @@ export async function triggerNativeBuild(
   const data = JSON.parse(text);
   if (!data.buildId) throw new Error("Build id missing from the trigger response");
   return data.buildId as string;
+}
+
+export async function startNativeEdit(
+  projectId: string,
+  prompt: string,
+): Promise<{ runId: string; seedColor: string; changedFiles: string[] }> {
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/native-agent`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify({ mode: "edit", projectId, prompt }),
+  });
+  const text = await response.text();
+  if (!response.ok) {
+    let message = text.slice(0, 400) || `Edit failed (${response.status})`;
+    try {
+      const data = JSON.parse(text);
+      message = data.message ?? data.error ?? message;
+    } catch {
+      // keep the raw text
+    }
+    throw new Error(message);
+  }
+  return JSON.parse(text);
 }
 
 export async function getNativeRunState(runId: string): Promise<{

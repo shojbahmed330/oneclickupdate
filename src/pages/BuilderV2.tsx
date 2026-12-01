@@ -22,6 +22,8 @@ import { SecretRequestStack } from "@/components/agent/SecretRequestCard";
 import { ConnectorProposalStack } from "@/components/agent/ConnectorProposalCard";
 import { useDesignMode } from "@/hooks/useDesignMode";
 import { useIsNativeProject } from "@/hooks/useIsNativeProject";
+import { NativeChatPanel } from "@/components/native/NativeChatPanel";
+import { NativeStartBox } from "@/components/native/NativeStartBox";
 import { shouldOfferDesignPreview } from "@/lib/agent/detectAppIntent";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Button } from "@/components/ui/button";
@@ -117,6 +119,9 @@ const ProjectShell = ({
   const keepalivePreviewUrl = useSandboxKeepalive(projectId);
   const design = useDesignMode(projectId);
   const isNative = useIsNativeProject(projectId);
+  const [buildTarget, setBuildTarget] = useState<"web" | "native">("web");
+  const [nativeRunId, setNativeRunId] = useState<string | null>(null);
+  const showNative = isNative || Boolean(nativeRunId);
 
   // Helper: send raw text to the agent (used both directly and after design approval)
   const sendText = (text: string, images: { mediaType: string; url: string; filename?: string }[] = []) => {
@@ -154,7 +159,9 @@ const ProjectShell = ({
     if (isMobile) setTab("chat");
   };
 
-  const chatPanel = (
+  const chatPanel = showNative ? (
+    <NativeChatPanel projectId={projectId} initialRunId={nativeRunId} />
+  ) : (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <AgentTranscript
@@ -176,20 +183,38 @@ const ProjectShell = ({
         onSkip={design.dismiss}
       />
       <div className="border-t border-border p-3 shrink-0 space-y-2" data-tour="chat-composer">
-        {isNative ? (
-          <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 space-y-2">
-            <p className="text-sm font-medium">Native Flutter project</p>
-            <p className="text-xs text-muted-foreground">
-              This app builds to an installable APK. Continue in the native builder so
-              every change runs through the Flutter pipeline.
-            </p>
-            <Link
-              to={`/native?project=${projectId}`}
-              className="inline-flex items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        {messages.length === 0 && (
+          <div className="flex items-center gap-1.5 rounded-lg border border-border/60 bg-muted/30 p-1.5">
+            <span className="px-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+              Build as
+            </span>
+            <button
+              type="button"
+              onClick={() => setBuildTarget("web")}
+              className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+                buildTarget === "web"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              Open native builder →
-            </Link>
+              Web app
+            </button>
+            <button
+              type="button"
+              onClick={() => setBuildTarget("native")}
+              className={`flex-1 rounded-md px-2 py-1.5 text-xs font-medium transition ${
+                buildTarget === "native"
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              Native APK
+            </button>
           </div>
+        )}
+
+        {buildTarget === "native" ? (
+          <NativeStartBox projectId={projectId} onStarted={setNativeRunId} />
         ) : (
           <>
             <ConnectorProposalStack projectId={projectId} />
@@ -291,29 +316,39 @@ const ProjectShell = ({
         </div>
         {!isMobile && (
           <div className="flex items-center rounded-lg border border-border/60 overflow-hidden bg-muted/30 shadow-sm">
-            <span data-tour="preview-tab">
-              <DesktopTabBtn label="Preview" icon={Eye} active={desktopRight === "preview"} onClick={() => setDesktopRight("preview")} first />
-            </span>
-            <DesktopTabBtn label="Code" icon={Code2} active={desktopRight === "code"} onClick={() => setDesktopRight("code")} />
-            <DesktopTabBtn label="Knowledge" icon={BookOpen} active={desktopRight === "knowledge"} onClick={() => setDesktopRight("knowledge")} last />
+            {showNative ? (
+              <DesktopTabBtn label="Code" icon={Code2} active onClick={() => setDesktopRight("code")} first last />
+            ) : (
+              <>
+                <span data-tour="preview-tab">
+                  <DesktopTabBtn label="Preview" icon={Eye} active={desktopRight === "preview"} onClick={() => setDesktopRight("preview")} first />
+                </span>
+                <DesktopTabBtn label="Code" icon={Code2} active={desktopRight === "code"} onClick={() => setDesktopRight("code")} />
+                <DesktopTabBtn label="Knowledge" icon={BookOpen} active={desktopRight === "knowledge"} onClick={() => setDesktopRight("knowledge")} last />
+              </>
+            )}
           </div>
         )}
         <div className="flex items-center gap-1 ml-1">
           {isMobile ? (
             <>
               <NotificationBell />
-              <span data-tour="ship-actions">
-                <BuilderHeaderOverflow projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
-              </span>
+              {!showNative && (
+                <span data-tour="ship-actions">
+                  <BuilderHeaderOverflow projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
+                </span>
+              )}
               <UserMenu variant="compact" />
             </>
           ) : (
             <>
-              <BackendStatusButton projectId={projectId} />
-              <span data-tour="ship-actions">
-                <ShipActions projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
-              </span>
-              <ModelSettingsMenu />
+              {!showNative && <BackendStatusButton projectId={projectId} />}
+              {!showNative && (
+                <span data-tour="ship-actions">
+                  <ShipActions projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
+                </span>
+              )}
+              {!showNative && <ModelSettingsMenu />}
               <ThemeSwitcher />
               <Link
                 to="/help"
@@ -334,7 +369,9 @@ const ProjectShell = ({
       <main className="flex-1 min-h-0">
         {isMobile ? (
           <div className="h-full">
-            {tab === "chat" ? chatPanel : tab === "code" ? code : tab === "knowledge" ? knowledge : preview}
+            {showNative
+              ? (tab === "chat" ? chatPanel : code)
+              : (tab === "chat" ? chatPanel : tab === "code" ? code : tab === "knowledge" ? knowledge : preview)}
           </div>
         ) : (
           <ResizablePanelGroup direction="horizontal">
@@ -343,20 +380,26 @@ const ProjectShell = ({
             </ResizablePanel>
             <ResizableHandle withHandle />
             <ResizablePanel defaultSize={58} minSize={30}>
-              {desktopRight === "preview" ? preview : desktopRight === "code" ? code : knowledge}
+              {showNative
+                ? code
+                : desktopRight === "preview" ? preview : desktopRight === "code" ? code : knowledge}
             </ResizablePanel>
           </ResizablePanelGroup>
         )}
       </main>
 
       {isMobile && (
-        <nav className="h-16 shrink-0 grid grid-cols-4 border-t border-border/60 bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-4px_hsl(var(--background))]">
+        <nav className={`h-16 shrink-0 grid ${showNative ? "grid-cols-2" : "grid-cols-4"} border-t border-border/60 bg-background/90 backdrop-blur-xl supports-[backdrop-filter]:bg-background/70 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_-4px_hsl(var(--background))]`}>
           <TabBtn label="Chat" icon={MessageSquare} active={tab === "chat"} onClick={() => setTab("chat")} />
           <TabBtn label="Code" icon={Code2} active={tab === "code"} onClick={() => setTab("code")} />
-          <span data-tour="preview-tab" className="contents">
-            <TabBtn label="Preview" icon={Eye} active={tab === "preview"} onClick={() => setTab("preview")} />
-          </span>
-          <TabBtn label="Knowledge" icon={BookOpen} active={tab === "knowledge"} onClick={() => setTab("knowledge")} />
+          {!showNative && (
+            <>
+              <span data-tour="preview-tab" className="contents">
+                <TabBtn label="Preview" icon={Eye} active={tab === "preview"} onClick={() => setTab("preview")} />
+              </span>
+              <TabBtn label="Knowledge" icon={BookOpen} active={tab === "knowledge"} onClick={() => setTab("knowledge")} />
+            </>
+          )}
         </nav>
       )}
 

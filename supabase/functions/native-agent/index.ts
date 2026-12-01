@@ -26,8 +26,9 @@ import {
 } from "./persist.ts";
 import { runNativeAgent } from "./runNativeAgent.ts";
 import { runDirectStep, runRepairStep } from "./step.ts";
+import { applyThemeEdit, EditUnsupported } from "./edit.ts";
 
-type AgentMode = "generate" | "repair" | "step" | "fail";
+type AgentMode = "generate" | "repair" | "step" | "fail" | "edit";
 
 type AgentBody = {
   projectId?: string;
@@ -72,11 +73,12 @@ Deno.serve(withSentry("native-agent", async (req) => {
   if (!projectId) return jsonResponse({ error: "projectId required" }, 400);
 
   const mode: AgentMode =
-    body.mode === "repair" || body.mode === "step" || body.mode === "fail"
+    body.mode === "repair" || body.mode === "step" || body.mode === "fail" ||
+      body.mode === "edit"
       ? body.mode
       : "generate";
   const prompt = String(body.prompt ?? "").slice(0, 4000);
-  if (!prompt && mode === "generate") {
+  if (!prompt && (mode === "generate" || mode === "edit")) {
     return jsonResponse({ error: "prompt required" }, 400);
   }
 
@@ -104,6 +106,60 @@ Deno.serve(withSentry("native-agent", async (req) => {
     .maybeSingle();
   if (!project) return jsonResponse({ error: "Project not found" }, 404);
   if (project.user_id !== userId) return jsonResponse({ error: "Not your project" }, 403);
+
+  // ── Incremental edit ─────────────────────────────────────────────────
+  // Theme colours are deterministic: no project code goes to a model.
+  if (mode === "edit") {
+    const { data: specRow } = await admin
+      .from("app_specs")
+      .select("spec")
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (!specRow?.spec) {
+      return jsonResponse({ error: "Not a native project" }, 400);
+    }
+    const { data: active } = await admin
+      .from("native_runs")
+      .select("id, status")
+      .eq("project_id", projectId)
+      .in("status", ["spec", "generating", "building", "repairing"])
+      .limit(1);
+    if ((active ?? []).length > 0) {
+      return jsonResponse({
+        error: "run_in_progress",
+        message: "A run is already in progress. Wait for it to finish.",
+      }, 409);
+    }
+    const workspace = await loadProjectFiles(admin, projectId);
+    if (workspace.size === 0) {
+      return jsonResponse({ error: "This project has no generated files yet." }, 400);
+    }
+    const internalSecret = Deno.env.get("NATIVE_INTERNAL_SECRET");
+    if (!internalSecret) return jsonResponse({ error: "Worker is not configured" }, 500);
+    try {
+      const result = await applyThemeEdit(admin, {
+        projectId,
+        userId,
+        prompt,
+        spec: specRow.spec as Record<string, unknown>,
+        workspace,
+        supabaseUrl,
+        internalSecret,
+      });
+      return jsonResponse(result);
+    } catch (error) {
+      if (error instanceof EditUnsupported) {
+        return jsonResponse({
+          error: "unsupported_edit",
+          message: error.message,
+        }, 422);
+      }
+      return jsonResponse({
+        error: "edit_failed",
+        message: error instanceof Error ? error.message : String(error),
+      }, 500);
+    }
+  }
 
   // ── Worker step / failure reporting ───────────────────────────────────
   if (mode === "step" || mode === "fail") {

@@ -64,7 +64,10 @@ User's Supabase project
 - Live smoke test with the deployed function:
   - `validate` → `200 {"ok":true,"projectRef":"iezlqsacshgxlgptqwhe"}`
   - `save` with an invalid PAT → `400 {"error":"pat_forbidden"}` (no row)
-  - `list` → `200 {"connections":[]}`
+  - `save` → `200` with a connection id; `list` → 1; `delete` → 200;
+    final `list` → 0;
+  - database check after cleanup:
+    `connections=0, secrets=0`.
 - No platform-owned Supabase project was created; the free-limit issue is gone.
 
 ### Per-app schema + RLS generator

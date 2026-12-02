@@ -16,6 +16,7 @@ import {
   updateRun,
 } from "./persist.ts";
 import { assertWritablePath, type Workspace } from "./tools/fs.ts";
+import type { CloudPromptContext } from "./supabaseCloud.ts";
 
 export class EditUnsupported extends Error {
   constructor(message: string) {
@@ -31,6 +32,7 @@ export type EditInput = {
   spec: Record<string, unknown>;
   workspace: Workspace;
   fetchImpl: typeof fetch;
+  cloud?: CloudPromptContext;
 };
 
 export type EditResult = {
@@ -265,6 +267,7 @@ async function applyGeneralEdit(admin: any, input: EditInput): Promise<EditResul
       spec: input.spec as any,
       files,
       shellFiles,
+      cloud: input.cloud,
     }) + `\n\nIncremental change rules:
 - Rewrite ONLY ${file.path}. Keep every other file unchanged.
 - Preserve existing behaviour and navigation unless the request says otherwise.

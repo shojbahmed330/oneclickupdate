@@ -9,6 +9,7 @@ import {
   CLOUD_AUTH_PATH,
   CLOUD_CONFIG_PATH,
   CLOUD_STORE_PATH,
+  isCloudMigrationPrompt,
   isCloudSpec,
   normalizeCloudSpec,
 } from "./supabaseCloud.ts";
@@ -109,6 +110,14 @@ Deno.test("a local-only spec stays local", () => {
   assertEquals(next.auth, "none");
   assertEquals(next.dataModels[0].storage, "local");
   assertEquals(isCloudSpec(next), false);
+});
+
+Deno.test("chat commands that ask for the backend are detected", () => {
+  assertEquals(isCloudMigrationPrompt("Use Supabase for login and all data"), true);
+  assertEquals(isCloudMigrationPrompt("Create all tables and RLS in my backend"), true);
+  assertEquals(isCloudMigrationPrompt("সব টেবিল ও ডাটাবেস তৈরি করো"), true);
+  assertEquals(isCloudMigrationPrompt("Change the theme to navy blue"), false);
+  assertEquals(isCloudMigrationPrompt("Add a wishlist screen"), false);
 });
 
 Deno.test("cloud base writes auth, store, config and main", () => {

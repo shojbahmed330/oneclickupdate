@@ -132,6 +132,9 @@ export function NativeChatPanel({
           <div className="rounded-xl border border-dashed border-border/60 p-4 text-xs text-muted-foreground">
             Describe the app or a change. Example: “Make the theme dark navy blue.”
             Only the affected files are rewritten; the project is never recreated.
+            <p className="mt-2 text-primary">
+              To use your connected Supabase, say: “Use Supabase for login and all data.”
+            </p>
           </div>
         )}
 

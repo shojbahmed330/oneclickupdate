@@ -80,6 +80,14 @@ export function isCloudSpec(spec: AppSpec): boolean {
     (spec.dataModels ?? []).some((model) => model.storage === "supabase");
 }
 
+/** A chat command that asks the platform to move the app onto its backend. */
+export function isCloudMigrationPrompt(prompt: string): boolean {
+  return /(?:supabase|row[- ]level security|\brls\b|migrat(?:e|ion)|cloud backend|backend tables?|\bbackend\b)/i
+    .test(prompt) ||
+    /(?:create|make|set ?up|apply).{0,40}(?:tables?|schema|database)/i.test(prompt) ||
+    /(?:সুপাবেস|মাইগ্রেশন|টেবিল|ডাটাবেস|আরএলএস)/i.test(prompt);
+}
+
 export async function loadCloudLink(
   admin: any,
   projectId: string,

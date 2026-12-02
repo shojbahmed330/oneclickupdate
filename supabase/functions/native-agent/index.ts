@@ -52,6 +52,7 @@ import {
   buildCloudRuntime,
   CLOUD_CONFIG_PATH,
   cloudPromptContext,
+  isCloudMigrationPrompt,
   isCloudSpec,
   loadCloudLink,
   normalizeCloudSpec,
@@ -81,6 +82,54 @@ const SHELL_PATHS = [
   "lib/core/storage/local_db.dart",
   "lib/features/home/home_screen.dart",
 ];
+
+async function dispatchNativeGeneration(input: {
+  projectId: string;
+  userId: string;
+  runId: string;
+  supabaseUrl: string;
+  internalSecret: string;
+}): Promise<{ ok: boolean; detail?: string }> {
+  const pat = Deno.env.get("GITHUB_BUILD_PAT");
+  const repo = normalizeBuildRepo(Deno.env.get("GITHUB_BUILD_REPO"));
+  const workflow = Deno.env.get("GITHUB_NATIVE_GENERATE_WORKFLOW")?.trim() ||
+    "native-generate.yml";
+  const ref = Deno.env.get("GITHUB_BUILD_REF")?.trim() || "main";
+  if (!pat || !repo || !input.internalSecret) {
+    return { ok: false, detail: "Native worker is not configured" };
+  }
+
+  const dispatch = await fetch(
+    `https://api.github.com/repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/dispatches`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${pat}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        ref,
+        inputs: {
+          run_id: input.runId,
+          project_id: input.projectId,
+          user_id: input.userId,
+          agent_url: `${input.supabaseUrl}/functions/v1/native-agent`,
+        },
+      }),
+    },
+  );
+  if (!dispatch.ok) {
+    return {
+      ok: false,
+      detail: `GitHub worker dispatch failed (${dispatch.status}): ${
+        (await dispatch.text()).slice(0, 300)
+      }`,
+    };
+  }
+  return { ok: true };
+}
 
 Deno.serve(withSentry("native-agent", async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: NATIVE_CORS });
@@ -168,14 +217,123 @@ Deno.serve(withSentry("native-agent", async (req) => {
       return jsonResponse({ error: "This project has no generated files yet." }, 400);
     }
     ensureDesignSystem(workspace);
+
+    let spec = specRow.spec as Record<string, unknown>;
+    const cloudLink = await loadCloudLink(admin, projectId, userId);
+    if (cloudLink) {
+      const before = JSON.stringify(spec);
+      spec = normalizeCloudSpec(spec as any) as Record<string, unknown>;
+      if (JSON.stringify(spec) !== before) {
+        await saveAppSpec(admin, projectId, userId, spec, String(spec.language ?? "en"));
+      }
+    }
+
+    const wantsMigration = isCloudMigrationPrompt(prompt);
+    if (wantsMigration && !cloudLink) {
+      return jsonResponse({
+        error: "supabase_not_linked",
+        message:
+          "Connect your Supabase backend to this OneClick project first, then send the command again.",
+      }, 400);
+    }
+    if (wantsMigration && cloudLink) {
+      if (!isCloudSpec(spec as any)) {
+        return jsonResponse({
+          error: "cloud_not_enabled",
+          message:
+            "The app spec has no account screens or Supabase data models to migrate.",
+        }, 400);
+      }
+      try {
+        const cloud = await provisionCloudRuntime(admin, cloudLink, spec as any);
+        applyCloudBase(workspace, cloud, spec as any);
+        const specId = await saveAppSpec(
+          admin,
+          projectId,
+          userId,
+          spec,
+          String(spec.language ?? "en"),
+        );
+        await saveProjectFiles(admin, projectId, userId, workspace);
+
+        const runId = await createNativeRun(admin, {
+          projectId,
+          userId,
+          prompt,
+          model: "cloud-migrate",
+          specId: null,
+          stage: "generate",
+        });
+        await updateRun(admin, runId, {
+          spec_id: specId,
+          status: "generating",
+          stage: "generate",
+          generation_step: 0,
+        });
+        await createPlanSteps(admin, projectId, runId, generationPlan(spec as any));
+
+        const dispatched = await dispatchNativeGeneration({
+          projectId,
+          userId,
+          runId,
+          supabaseUrl,
+          internalSecret: internalSecret ?? "",
+        });
+        if (!dispatched.ok) {
+          await failRun(admin, runId, dispatched.detail ?? "Native worker dispatch failed");
+          return jsonResponse({ error: "worker_dispatch_failed", message: dispatched.detail }, 502);
+        }
+
+        await addChatMessage(admin, {
+          projectId,
+          userId,
+          role: "user",
+          content: prompt,
+          metadata: { runId },
+        });
+        await addChatMessage(admin, {
+          projectId,
+          userId,
+          role: "assistant",
+          content:
+            `Supabase migration started in ${cloud.projectRef}: ` +
+            `${cloud.tables.length} tables with RLS. Regenerating the screens ` +
+            "with CloudAuth/CloudStore now.",
+          metadata: { runId, cloud: true, tables: cloud.tables.map((table) => table.table) },
+        });
+        return jsonResponse({
+          runId,
+          migrated: true,
+          status: "generating",
+          projectRef: cloud.projectRef,
+          tables: cloud.tables.map((table) => table.table),
+          changedFiles: [],
+        });
+      } catch (error) {
+        return jsonResponse({
+          error: "cloud_migration_failed",
+          message: error instanceof Error ? error.message : String(error),
+        }, 400);
+      }
+    }
+
+    const cloud = cloudLink && isCloudSpec(spec as any)
+      ? buildCloudRuntime(cloudLink, spec as any)
+      : null;
+    if (cloud && !workspace.has(CLOUD_CONFIG_PATH)) {
+      applyCloudBase(workspace, cloud, spec as any);
+      await saveProjectFiles(admin, projectId, userId, workspace);
+    }
+
     try {
       const result = await applyEdit(admin, {
         projectId,
         userId,
         prompt,
-        spec: specRow.spec as Record<string, unknown>,
+        spec,
         workspace,
         fetchImpl: fetch,
+        cloud: cloud ? cloudPromptContext(cloud) : undefined,
       });
       return jsonResponse(result);
     } catch (error) {

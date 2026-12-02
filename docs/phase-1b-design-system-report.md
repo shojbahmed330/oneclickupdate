@@ -450,7 +450,8 @@ automatically before QA and before final QA, so they can no longer fail a run:
 - [x] Fresh 15-screen StudyHub generation reached `code_ready` (run 2fb0a909)
 - [x] Generated app compiles locally: 171 → 0 analyzer errors after fixes
 - [x] Actual generated-screen screenshots (7 screens)
-- [ ] Phone/emulator runtime QA (APK needs explicit build approval)
+- [x] APK built: `StudyHub-DesignSystem.apk` (22,275,069 bytes)
+- [ ] Phone runtime QA (phone was disconnected at install time)
 
 ## 7. Remaining in the phase
 

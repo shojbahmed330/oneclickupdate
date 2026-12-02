@@ -130,3 +130,21 @@ Form submission + dashboard/courses automation is the next QA slice.
 - RLS integration test with two auth users in that project;
 - generated app wiring (`--dart-define` + schema header);
 - sync/draft policy and per-app deletion/export.
+
+### StudyHub schema applied to the connected project
+
+The server-side provision action used the stored PAT (decrypted only inside the
+Edge function) and applied the StudyHub AppSpec schema to
+ewbyivvbdthwqxijvwwi.
+
+- result: 200 {"ok":true,"projectRef":"ewbyivvbdthwqxijvwwi","applied":true}
+- tables present (singular spec names): profiles, user_profile, course,
+  lesson, enrollment, progress_record, quiz, quiz_question,
+  quiz_attempt, ssignment, 
+otification;
+- anon read on every table: **200** (RLS, empty);
+- anon write to course: **401** (blocked);
+- mailer_autoconfirm=false; signups are enabled.
+- the temporary connector admin secret was deleted after provisioning.
+
+No two-user RLS test has run yet; it needs two confirmed auth users.

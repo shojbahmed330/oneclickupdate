@@ -4,6 +4,7 @@ import { ArrowLeft, Download, Loader2, Rocket, Smartphone, Sparkles } from "luci
 
 import { useAuth } from "@/hooks/useAuth";
 import { createProject } from "@/lib/store";
+import { BackendStatusButton } from "@/components/builder/BackendStatusButton";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -54,7 +55,7 @@ const NativeBuilder = () => {
   const [prompt, setPrompt] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
   const [runId, setRunId] = useState<string | null>(null);
-  const [projectId, setProjectId] = useState<string | null>(null);
+  const [projectId, setProjectId] = useState<string | null>(projectParam);
   const [spec, setSpec] = useState<SpecSummary | null>(null);
   const [logs, setLogs] = useState<string[]>([]);
   const [steps, setSteps] = useState<NativeStepRow[]>([]);
@@ -245,6 +246,11 @@ const NativeBuilder = () => {
               </p>
             </div>
           </div>
+          {projectId && (
+            <div className="ml-auto">
+              <BackendStatusButton projectId={projectId} />
+            </div>
+          )}
         </div>
       </header>
 

@@ -1,99 +1,98 @@
-# Phase 3 — Supabase per-app (started)
+# Phase 3 — Supabase connector (user-provided project)
 
 **Date:** 2026-12-02
-**Status:** schema + RLS generator done; live provisioning pending credentials
-**Phone check:** device visible to Windows, but adb reports offline/unauthorized
+**Status:** connector foundation started; live provisioning not run
+**Architecture correction:** OneClick does **not** create Supabase projects.
+The user connects their own Supabase project and every generated app writes
+there.
 
 ---
 
-## 1. What is implemented
+## 1. Corrected model
 
-`supabase/functions/native-agent/supabaseSchema.ts` is a pure, deterministic
-generator for a new per-app Supabase project:
-
-- `public.profiles` tied to `auth.users` with a `handle_new_user` trigger;
-- one table per `AppSpec.dataModels` entry;
-- every table has `id`, `user_id`, `created_at`, `updated_at`;
-- row-level security enabled on every table;
-- select/insert/update/delete policies scoped to `auth.uid() = user_id`;
-- an `avatars` storage bucket;
-- no service-role key in the SQL or output;
-- identifier validation (table/column names must be lowercase snake_case).
-
-Example output:
-
-```sql
-create table if not exists public."orders" (
-  id uuid primary key default gen_random_uuid(),
-  user_id uuid not null references auth.users(id) on delete cascade,
-  total numeric not null,
-  status text not null,
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-alter table public."orders" enable row level security;
-create policy "orders_select_own" on public."orders"
-  for select using (auth.uid() = user_id);
--- insert/update/delete policies follow
+```
+User's Supabase project
+  └── app_<projectId> schema  (one schema per generated app)
+        ├── tables + RLS (owner_id = auth.uid())
+        ├── storage bucket(s)
+        └── generated app uses SUPABASE_URL + anon key + db schema
 ```
 
-Tests (`supabaseSchema.test.ts`): **4/4 pass**; full native-agent suite is
-**91 passed, 0 failed**.
+- One connection row per user/workspace; many apps share it.
+- Auth users belong to the user's Supabase project (shared across their apps,
+  by their choice).
+- The provisioning secret (PAT / service role / DB URL) is encrypted and
+  server-only; the app only receives the URL + anon key.
+- No platform-owned project, so the free-project limit is irrelevant.
 
-## 2. What is not done (blocked)
+## 2. What is implemented
 
-Live provisioning needs both:
+### Connection metadata migration
 
-1. a Supabase Management API access token (one-time, for this task);
-2. explicit approval to write to the platform database / create a project.
+`supabase/migrations/20261202010000_supabase_connections.sql`
 
-The standing rules require stopping before database writes and never storing
-or reusing the token. No project was created and no database was written in
-this step.
+- `supabase_connections`: owner-visible metadata
+  (`project_ref`, `project_url`, `anon_key`, status).
+- `supabase_connection_secrets`: encrypted provisioning secret, RLS enabled
+  with **no client policies** (service role only).
+- RLS: select/insert/update/delete only the owner's connection.
+- **Not applied to the live database yet.**
 
-Remaining implementation for the phase:
+### Connection validation
 
-- provisioning client (create project, wait for healthy, run SQL, create
-  buckets, fetch anon key);
-- store only `project_ref`, URL and anon key in the builder database;
-- per-app `SUPABASE_URL` + anon key via `--dart-define` in the Flutter build;
-- RLS integration test: user A cannot read user B's rows;
-- auth screens/session/profile row wiring in generated apps;
-- local Drift draft fallback and sync policy;
-- deletion/export per app.
+`supabase/functions/native-agent/supabaseConnector.ts`
 
-## 3. Phone / runtime QA status
+- normalizes `https://<ref>.supabase.co` URLs;
+- extracts the project ref;
+- validates `/auth/v1/health` and `/rest/v1/` with the anon key;
+- never stores or logs keys.
+- Tests: **4/4 pass**.
 
-The phone appears in Windows as:
+### Per-app schema + RLS generator
 
-- `TECNO SPARK 40 Pro` (WPD)
-- `ADB Interface` (USB device)
+`supabase/functions/native-agent/supabaseSchema.ts`
 
-But `adb devices` shows no serial or `offline`, so installation is not
-possible yet. Steps on the phone:
+- profiles + `handle_new_user` trigger;
+- one table per AppSpec data model;
+- owner-based RLS policies on every table;
+- avatars bucket;
+- identifier validation. Tests: **4/4 pass**.
 
-1. Settings → About phone → tap **Build number** 7 times.
-2. Developer options → **USB debugging** ON.
-3. Connect with **File transfer / MTP** (not charging only).
-4. Accept the **Allow USB debugging?** prompt; tick “Always allow”.
-5. If no prompt appears: Developer options → **Revoke USB debugging
-   authorizations**, reconnect.
-6. Then from the PC:
-   `adb kill-server; adb start-server; adb devices -l`.
+Full native-agent suite: **95 passed, 0 failed**.
 
-Once the device is `device` (not `offline`), run:
+## 3. Decision needed: how the connector authenticates
 
-```powershell
-node scripts/runtime-qa.mjs `
-  --apk "C:\Users\rajsh\Downloads\StudyHub-DesignSystem.apk" `
-  --package com.oneclickstudio.studyhub `
-  --out docs/runtime-qa `
-  --steps scripts/runtime-qa.studyhub.json
-```
+The connector cannot run migrations with only the anon key. Pick one:
 
-## 4. Decisions needed
+| Option | UX | Security | What we store |
+| --- | --- | --- | --- |
+| Supabase PAT (recommended for v1) | user pastes a project-scoped token | encrypted server-side, revocable | encrypted PAT |
+| Service role + DB URL/password | more fields, technical | encrypted server-side | encrypted DB URL |
+| Manual SQL (no secret) | user runs SQL in dashboard | safest, but not automatic | nothing |
 
-- USB debugging authorization for the phone.
-- Supabase access token + permission for the provisioning write.
-- Confirm one-project-per-app is the chosen model (recommended) rather than
-  one shared project with schema-per-app.
+For v1 the PAT route is the fastest: user creates a **scoped Supabase access
+token**, pastes it once, we validate the project and run migrations through the
+Management API. The token is encrypted with `CONNECTOR_ENCRYPTION_KEY` and is
+never returned to the client.
+
+## 4. Phone runtime QA
+
+TECNO KM6 (`1478238576010453`) run on 2026-12-02:
+
+- install (after removing the older signature), launch, tap `Get started`,
+  tap `Sign in`;
+- **0 logcat fatal errors**;
+- 3 screenshots in `docs/runtime-qa/`;
+- report JSON `docs/runtime-qa/runtime-qa.json`.
+
+Onboarding, signup and login render correctly in dark mode at 1080×2400.
+Form submission + dashboard/courses automation is the next QA slice.
+
+## 5. Not done
+
+- apply the connection migration to the platform database;
+- connector Edge function (save/list/validate) and Studio UI;
+- per-app schema provisioning into a real connected project;
+- RLS integration test with two auth users;
+- generated app wiring (`--dart-define` + schema header);
+- sync/draft policy and per-app deletion/export.

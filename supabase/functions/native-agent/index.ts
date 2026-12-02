@@ -297,8 +297,8 @@ Deno.serve(withSentry("native-agent", async (req) => {
           role: "assistant",
           content:
             `Supabase migration started in ${cloud.projectRef}: ` +
-            `${cloud.tables.length} tables with RLS. Regenerating the screens ` +
-            "with CloudAuth/CloudStore now.",
+            `${cloud.tables.length} tables with RLS. Migrating the existing screens ` +
+            "to CloudAuth/CloudStore while keeping their UI.",
           metadata: { runId, cloud: true, tables: cloud.tables.map((table) => table.table) },
         });
         return jsonResponse({
@@ -673,7 +673,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
     const { data: run } = await admin
       .from("native_runs")
-      .select("id, project_id, user_id, status, attempt, generation_step, tokens, cost_estimate, prompt, error")
+      .select("id, project_id, user_id, status, attempt, generation_step, tokens, cost_estimate, prompt, error, model")
       .eq("id", runId)
       .maybeSingle();
     if (!run) return jsonResponse({ error: "Run not found" }, 404);
@@ -882,6 +882,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         tokens: Number(run.tokens ?? 0),
         cost: Number(run.cost_estimate ?? 0),
         cloud: cloudPrompt,
+        migration: String(run.model ?? "") === "cloud-migrate",
       });
 
     // A model must never be able to replace the connector files or the public
@@ -892,7 +893,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
     if (!repair) {
       const planKey = planKeyForStep(spec, Number(run.generation_step ?? 0));
       if (planKey && planKey !== "spec") {
-        const status = result.error ? "failed" : (result.done || result.wrote ? "done" : "running");
+        const status = result.error ? "failed" : (result.done || result.wrote || result.skipped ? "done" : "running");
         await updatePlanStep(admin, runId, planKey, {
           status,
           detail: result.error ?? null,

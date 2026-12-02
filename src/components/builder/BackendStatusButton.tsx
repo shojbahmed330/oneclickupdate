@@ -141,7 +141,7 @@ export const BackendStatusButton = ({
         title: "Supabase tables ready",
         description:
           `${result.tables.length} tables created in ${result.projectRef}. ` +
-          "Regenerate the app once to use CloudAuth/CloudStore in the screens.",
+          "To move the existing screens to Supabase, say: “Use Supabase for login and all data.”",
       });
     } catch (e: any) {
       toast({

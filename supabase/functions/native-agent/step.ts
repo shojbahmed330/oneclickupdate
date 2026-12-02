@@ -33,6 +33,8 @@ export type StepInput = {
   cost: number;
   errors?: unknown;
   cloud?: CloudPromptContext;
+  /** True for a one-time migration of existing local screens to cloud code. */
+  migration?: boolean;
 };
 
 export type StepResult = {
@@ -44,6 +46,7 @@ export type StepResult = {
   error?: string;
   fatal?: boolean;
   summary?: string;
+  skipped?: boolean;
 };
 
 const JSON_RULE = `
@@ -249,6 +252,41 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
           "its real table names.";
       const definesScreen = (text: string) =>
         new RegExp(`class\\s+${target.className}\\b`).test(text);
+      const current = input.workspace.get(target.path) ?? "";
+      const authScreen = /login|signup|register|profile|account|auth/i.test(
+        `${target.screen.key} ${target.screen.label} ${target.screen.route}`,
+      );
+      const usesLocalData = /\blocalDb\b|\bLocalDb\b|_hash\s*\(/.test(current);
+      const needsMigration = (target.screen.data?.length ?? 0) > 0 ||
+        authScreen || usesLocalData;
+      const alreadyCloud = /CloudStore|CloudAuth|Supabase\.instance/.test(current) &&
+        !/\blocalDb\b|\bLocalDb\b|password_hash|_hash\s*\(/.test(current);
+      if (input.migration && current && (!needsMigration || alreadyCloud)) {
+        return {
+          done: false,
+          nextStep: input.step + 1,
+          wrote: false,
+          skipped: true,
+          tokens,
+          cost,
+        };
+      }
+      const migrationPrompt = input.migration && current
+        ? `Migrate the existing screen at ${target.path} to the connected Supabase backend.\n` +
+          `Keep class ${target.className}. Screen: ${target.screen.label} — ${target.screen.purpose}. ` +
+          `Route: ${target.screen.route}.\n` +
+          "Preserve the current UI exactly: every visible label, layout, colour, " +
+          "design-system component, private widget and navigation must stay. Only the " +
+          "data and auth code may change.\n" +
+          "Replace localDb/LocalDb/Drift reads and writes with CloudStore methods " +
+          "(CloudStore.list / where / insert / update / remove) using the exact cloud " +
+          "tables named in the system prompt. Replace local password hash auth with " +
+          "CloudAuth.signIn / signUp / signOut / user. Keep loading, empty, error and " +
+          "content states. Do not add or remove screens.\n" +
+          "Current file:\n" +
+          current.slice(0, 18000) +
+          "\n\nReturn the complete raw Dart file only, no markdown."
+        : null;
       let dart: string | null = null;
       let last = "";
       for (const model of [models.primary, models.fallback]) {
@@ -261,26 +299,31 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
               {
                 role: "user",
                 content:
-                  `Write ONLY the complete Dart file for ${target.path}. ` +
-                  `Define class ${target.className} (StatelessWidget, StatefulWidget or ConsumerWidget).\n` +
-                  `Screen: ${target.screen.label} — ${target.screen.purpose}. ` +
-                  `Route: ${target.screen.route}.\n` +
-                  `Screen contract (implement every item): ${JSON.stringify(contract)}\n` +
-                  "Import '../../design_system/design_system.dart' and use AppScaffold for the " +
-                  "page shell, AppButton for buttons, AppTextField for inputs, AppCard for " +
-                  "surfaces, AppSectionHeader for sections and AppEmptyState/AppErrorState/" +
-                  "AppLoading for the non-content states. Use AppSpacing/AppRadius/AppSizes " +
-                  "and Theme.of(context).colorScheme/textTheme. No raw Colors.*, Color(0x...), " +
-                  "TextStyle(fontSize:) or magic EdgeInsets values.\n" +
-                  dataInstruction + "\n" +
-                  "Implement loading, empty, error and content states for data screens. " +
-                  "Every button, tap and form action must navigate, save data or change state; " +
-                  "no dead buttons. Use go_router path parameters for detail screens.\n" +
-                  "Keep it under 160 lines.\n" +
-                  "Return the raw Dart source only, no markdown." +
-                  (attempt > 0
-                    ? ` The previous answer did not define class ${target.className}; return the whole file now.`
-                    : ""),
+                  migrationPrompt
+                    ? migrationPrompt +
+                      (attempt > 0
+                        ? ` The previous answer did not define class ${target.className}; return the whole file now.`
+                        : "")
+                    : (`Write ONLY the complete Dart file for ${target.path}. ` +
+                      `Define class ${target.className} (StatelessWidget, StatefulWidget or ConsumerWidget).\n` +
+                      `Screen: ${target.screen.label} — ${target.screen.purpose}. ` +
+                      `Route: ${target.screen.route}.\n` +
+                      `Screen contract (implement every item): ${JSON.stringify(contract)}\n` +
+                      "Import '../../design_system/design_system.dart' and use AppScaffold for the " +
+                      "page shell, AppButton for buttons, AppTextField for inputs, AppCard for " +
+                      "surfaces, AppSectionHeader for sections and AppEmptyState/AppErrorState/" +
+                      "AppLoading for the non-content states. Use AppSpacing/AppRadius/AppSizes " +
+                      "and Theme.of(context).colorScheme/textTheme. No raw Colors.*, Color(0x...), " +
+                      "TextStyle(fontSize:) or magic EdgeInsets values.\n" +
+                      dataInstruction + "\n" +
+                      "Implement loading, empty, error and content states for data screens. " +
+                      "Every button, tap and form action must navigate, save data or change state; " +
+                      "no dead buttons. Use go_router path parameters for detail screens.\n" +
+                      "Keep it under 160 lines.\n" +
+                      "Return the raw Dart source only, no markdown." +
+                      (attempt > 0
+                        ? ` The previous answer did not define class ${target.className}; return the whole file now.`
+                        : "")),
               },
             ],
             input.fetchImpl,
@@ -342,6 +385,9 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
 
   // n+1. Router.
   if (input.step === routerStep) {
+    if (input.migration) {
+      return { done: false, nextStep: qaStep, wrote: false, tokens, cost };
+    }
     try {
       const routes = screens.map((screen, index) => {
         const target = screenTarget(input.spec, index);

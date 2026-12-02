@@ -10,6 +10,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
+type InvokeError = Error & { context?: Response };
+
 type Connection = {
   id: string;
   project_ref: string;
@@ -38,7 +40,19 @@ const SupabaseConnector = () => {
 
   const call = useCallback(async (body: Record<string, unknown>) => {
     const { data, error } = await supabase.functions.invoke("supabase-connect", { body });
-    if (error) throw new Error(data?.error ?? error.message);
+    if (error) {
+      let detail = error.message;
+      const context = (error as InvokeError).context;
+      if (context) {
+        try {
+          const payload = await context.json();
+          detail = payload?.error ?? payload?.message ?? detail;
+        } catch {
+          // keep the SDK message
+        }
+      }
+      throw new Error(detail);
+    }
     if (data?.error) throw new Error(data.error);
     return data;
   }, []);
@@ -74,6 +88,13 @@ const SupabaseConnector = () => {
   };
 
   const save = async () => {
+    if (!pat.startsWith("sbp_")) {
+      toast.error("Use a Supabase access token", {
+        description:
+          "The service_role key is not accepted here. Create a PAT at supabase.com/dashboard/account/tokens; it starts with sbp_.",
+      });
+      return;
+    }
     setBusy("save");
     try {
       await call({ action: "save", projectUrl, anonKey, pat });
@@ -150,8 +171,9 @@ const SupabaseConnector = () => {
               onChange={(event) => setPat(event.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Needed once to create schemas and RLS. Stored encrypted on the server;
-              never shown to the app or chat.
+              Not the service_role key. Create a Personal Access Token at
+              supabase.com/dashboard/account/tokens; it starts with <code>sbp_</code>.
+              Stored encrypted on the server; never shown to the app or chat.
             </p>
           </div>
 

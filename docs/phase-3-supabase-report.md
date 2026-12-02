@@ -148,3 +148,64 @@ otification;
 - the temporary connector admin secret was deleted after provisioning.
 
 No two-user RLS test has run yet; it needs two confirmed auth users.
+
+## 6. Native cloud mode (connected project, 2026-12-02)
+
+The native generator now reads `project_supabase_links` before generating. When
+the linked project exists and the AppSpec needs accounts or Supabase storage:
+
+- the spec is upgraded to `auth: "supabase"` and its models to
+  `storage: "supabase"`;
+- `supabaseCloud.ts` provisions the schema with the user's OAuth access token
+  (`getValidAccessToken`), never with a service-role key;
+- every app gets its own table prefix (`app_<project8>_`) so several apps can
+  share one Supabase project;
+- tables, RLS policies (`auth.uid() = user_id`), grants to `authenticated` and
+  indexes are generated deterministically from the AppSpec;
+- the generated app gets `cloud_config.dart`, `cloud_auth.dart`,
+  `cloud_store.dart`, `supabase_flutter` and a Supabase-initialising
+  `main.dart`. The public anon key is written there; the PAT/service-role key
+  never is;
+- `lib/main.dart` initialises Supabase only when `isCloudConfigured`;
+- the APK base now declares `android.permission.INTERNET`;
+- a paused project returns: "The connected Supabase project is paused. Restore
+  it in the Supabase dashboard, then retry."
+
+### Verification
+
+- Deno native-agent tests: **109 passed, 0 failed** (was 101; 8 new schema and
+  cloud-base tests).
+- `npx tsc --noEmit`: **pass**.
+- Web tests: **6 passed / 0 failed** (run from the real `F:\OpenCode` path; the
+  `C:\dev` junction breaks Vitest path resolution).
+- Cloud Flutter base: `flutter pub get`, `build_runner`, `flutter analyze` (only
+  one pre-existing info) and `flutter test`: **38 passed, 150 skipped**.
+- Live cloud schema applied to the Phase-3 test project
+  `ewbyivvbdthwqxijvwwi` with the stored PAT:
+  `{"ok":true,"cloud":true,"tables":["app_c10d0000_task","app_c10d0000_note"]}`.
+- Live two-user RLS test on `app_c10d0000_task`:
+  `{"crossUserRows":0,"ownRows":1,"anonStatus":200,"cleanedUp":true}`.
+
+### Blocker on the user's connected project
+
+The real connected project is **AndroidAPK** (`ajgrlnqzwwdliaelvgoq`) and is
+currently **INACTIVE/paused**. Supabase refuses to restore it:
+
+> reached their maximum limits for the number of active free projects ...
+> (2 project limit)
+
+So the OAuth provisioning path correctly stops with the paused-project message
+before touching anything. The user must restore AndroidAPK or pause/upgrade
+another free project, then run generation again. No data was written to the
+paused project.
+
+### Files
+
+- `supabase/functions/native-agent/supabaseCloud.ts` (new)
+- `supabase/functions/native-agent/supabaseSchema.ts` (cloud prefix + SQL)
+- `supabase/functions/native-agent/prompts/flutter.ts` (cloud prompt contract)
+- `supabase/functions/native-agent/step.ts` (cloud step 0 + CloudStore prompt)
+- `supabase/functions/native-agent/index.ts` (generate/step/repair/cloud action)
+- `supabase/functions/supabase-connect/index.ts` (cloud provision + RLS verify)
+- `native/flutter_base/android/app/src/main/AndroidManifest.xml`
+- `src/lib/native/api.ts` (show the server message on a failed run)

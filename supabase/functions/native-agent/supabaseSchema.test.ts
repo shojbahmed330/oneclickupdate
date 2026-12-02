@@ -1,7 +1,14 @@
 import { assertEquals, assertThrows } from "https://deno.land/std@0.224.0/assert/mod.ts";
 
 import type { AppSpec } from "../_shared/nativeTypes.ts";
-import { buildSupabaseMigration, tablesFromSpec } from "./supabaseSchema.ts";
+import {
+  buildCloudSchemaSql,
+  buildSupabaseMigration,
+  cloudProfilesTable,
+  cloudTablePrefix,
+  cloudTablesFromSpec,
+  tablesFromSpec,
+} from "./supabaseSchema.ts";
 
 function spec(): AppSpec {
   return {
@@ -82,4 +89,37 @@ Deno.test("unsafe identifiers are rejected", () => {
   const unsafe = spec();
   unsafe.dataModels[0].name = "orders; drop table users";
   assertThrows(() => buildSupabaseMigration(unsafe), Error, "invalid table name");
+});
+
+Deno.test("cloud tables use a per-app prefix and skip local models", () => {
+  const projectId = "8a99562e-f6d8-4afd-bf3a-d4c6b965755c";
+  assertEquals(cloudTablePrefix(projectId), "app_8a99562e_");
+  assertEquals(cloudProfilesTable(projectId), "app_8a99562e_profiles");
+  const tables = cloudTablesFromSpec(spec(), projectId);
+  assertEquals(tables.map((table) => table.table), ["app_8a99562e_orders"]);
+  assertEquals(tables[0].model, "orders");
+});
+
+Deno.test("cloud schema has RLS, grants and no service role", () => {
+  const projectId = "8a99562e-f6d8-4afd-bf3a-d4c6b965755c";
+  const sql = buildCloudSchemaSql(spec(), projectId);
+
+  assertEquals(sql.includes('create table if not exists public."app_8a99562e_profiles"'), true);
+  assertEquals(sql.includes('create table if not exists public."app_8a99562e_orders"'), true);
+  assertEquals(sql.includes('create table if not exists public."app_8a99562e_cart_items"'), false);
+  assertEquals(sql.includes("enable row level security"), true);
+  assertEquals(sql.includes("grant select, insert, update, delete on table"), true);
+  assertEquals(sql.includes("to authenticated"), true);
+  assertEquals(sql.includes("auth.uid() = user_id"), true);
+  assertEquals(sql.includes("auth.uid() = id"), true);
+  assertEquals(sql.includes("service_role"), false);
+  assertEquals(sql.includes("create extension"), false);
+});
+
+Deno.test("cloud profile ids are unique per app", () => {
+  const one = buildCloudSchemaSql(spec(), "11111111-1111-1111-1111-111111111111");
+  const two = buildCloudSchemaSql(spec(), "22222222-2222-2222-2222-222222222222");
+  assertEquals(one.includes('"app_11111111_profiles"'), true);
+  assertEquals(two.includes('"app_22222222_profiles"'), true);
+  assertEquals(one.includes('"app_22222222_profiles"'), false);
 });

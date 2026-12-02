@@ -19,6 +19,7 @@ import { executeTool, TOOL_DEFINITIONS, type ToolContext } from "./tools/index.t
 import { saveCheckpoint } from "./tools/checkpoint.ts";
 import { describeQaErrors, validateNativeProject } from "./qa.ts";
 import { tryDirectGeneration } from "./direct.ts";
+import type { CloudPromptContext } from "./supabaseCloud.ts";
 
 export type AgentEvent = { type: string } & Record<string, unknown>;
 
@@ -34,6 +35,7 @@ export type RunNativeAgentInput = {
   errors?: unknown;
   maxSteps?: number;
   fetchImpl?: typeof fetch;
+  cloud?: CloudPromptContext;
 };
 
 const MAX_STEPS = 28;
@@ -141,6 +143,7 @@ export async function* runNativeAgent(
     shellFiles,
     fetchImpl,
     deadline,
+    cloud: input.cloud,
   });
   if (direct.ok) {
     await saveProjectFiles(input.admin, input.projectId, input.userId, workspace);
@@ -165,6 +168,7 @@ export async function* runNativeAgent(
         files: [...workspace.keys()].sort(),
         shellFiles,
         errors: input.errors,
+        cloud: input.cloud,
       }),
     },
     {

@@ -20,6 +20,7 @@ import {
   removeStaleSeed,
 } from "./dartFixes.ts";
 import { ensureDesignSystem } from "./persist.ts";
+import type { CloudPromptContext } from "./supabaseCloud.ts";
 
 export type StepInput = {
   workspace: Workspace;
@@ -31,6 +32,7 @@ export type StepInput = {
   tokens: number;
   cost: number;
   errors?: unknown;
+  cloud?: CloudPromptContext;
 };
 
 export type StepResult = {
@@ -61,6 +63,7 @@ function system(input: StepInput, format: "json" | "text" = "json"): string {
     spec: input.spec,
     files: [...input.workspace.keys()].sort(),
     shellFiles: input.shellFiles,
+    cloud: input.cloud,
   }) + (format === "text" ? DART_RULE : JSON_RULE);
 }
 
@@ -118,6 +121,14 @@ function screenTarget(spec: AppSpec, index: number) {
 
 function persistenceError(input: StepInput): string | null {
   if (input.spec.dataModels.length === 0) return null;
+  if (input.cloud) {
+    const usesCloud = [...input.workspace.entries()].some(([path, content]) =>
+      path.startsWith("lib/features/") &&
+      /CloudStore|Supabase\.instance|CloudAuth/.test(content)
+    );
+    if (usesCloud) return null;
+    return "Screens must use CloudStore/CloudAuth for user data, not in-memory demo lists.";
+  }
   const usesDb = [...input.workspace.entries()].some(([path, content]) =>
     path.startsWith("lib/features/") && /localDb|LocalDb/.test(content)
   );
@@ -159,6 +170,10 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
 
   // 0. Database schema (only when the spec has data models).
   if (input.step === 0) {
+    // Cloud apps already have their tables and RLS in the connected project.
+    if (input.cloud) {
+      return { done: false, nextStep: 1, wrote: false, tokens, cost };
+    }
     if (!hasModels) {
       return { done: false, nextStep: 1, wrote: false, tokens, cost };
     }
@@ -220,6 +235,18 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
         data: target.screen.data ?? [],
         tests: target.screen.tests ?? [],
       };
+      const dataInstruction = input.cloud
+        ? "Import ../../core/cloud/cloud_store.dart and cloud_auth.dart when used. " +
+          "Use CloudStore for user data: CloudStore.list('model'), " +
+          "CloudStore.insert('model', values), " +
+          "CloudStore.update('model', id, values), CloudStore.remove('model', id). " +
+          "For login/signup use CloudAuth. The exact model -> table map is in " +
+          "the system prompt; never invent a table name and never write SQL. " +
+          "Read signed-in state from CloudAuth.user."
+        : "Use the Drift database (localDb) from ../../core/storage/local_db.dart for " +
+          "user data: query rows and insert/update through localDb. Do not keep a " +
+          "static/demo list. The current local_db.dart is in the system prompt, so use " +
+          "its real table names.";
       const definesScreen = (text: string) =>
         new RegExp(`class\\s+${target.className}\\b`).test(text);
       let dart: string | null = null;
@@ -245,10 +272,7 @@ export async function runDirectStep(input: StepInput): Promise<StepResult> {
                   "AppLoading for the non-content states. Use AppSpacing/AppRadius/AppSizes " +
                   "and Theme.of(context).colorScheme/textTheme. No raw Colors.*, Color(0x...), " +
                   "TextStyle(fontSize:) or magic EdgeInsets values.\n" +
-                  "Use the Drift database (localDb) from ../../core/storage/local_db.dart for " +
-                  "user data: query rows and insert/update through localDb. Do not keep a " +
-                  "static/demo list. The current local_db.dart is in the system prompt, so use " +
-                  "its real table names.\n" +
+                  dataInstruction + "\n" +
                   "Implement loading, empty, error and content states for data screens. " +
                   "Every button, tap and form action must navigate, save data or change state; " +
                   "no dead buttons. Use go_router path parameters for detail screens.\n" +

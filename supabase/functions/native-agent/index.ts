@@ -47,8 +47,19 @@ import {
   planKeyForStep,
   updatePlanStep,
 } from "./plan.ts";
+import {
+  applyCloudBase,
+  buildCloudRuntime,
+  CLOUD_CONFIG_PATH,
+  cloudPromptContext,
+  isCloudSpec,
+  loadCloudLink,
+  normalizeCloudSpec,
+  provisionCloudRuntime,
+  type CloudRuntime,
+} from "./supabaseCloud.ts";
 
-type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready" | "i18n" | "seed" | "routes" | "auth" | "cleanup";
+type AgentMode = "generate" | "repair" | "step" | "fail" | "edit" | "ready" | "i18n" | "seed" | "routes" | "auth" | "cleanup" | "cloud";
 
 type AgentBody = {
   projectId?: string;
@@ -96,7 +107,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
     body.mode === "repair" || body.mode === "step" || body.mode === "fail" ||
       body.mode === "edit" || body.mode === "ready" || body.mode === "i18n" ||
       body.mode === "seed" || body.mode === "routes" || body.mode === "auth" ||
-      body.mode === "cleanup"
+      body.mode === "cleanup" || body.mode === "cloud"
       ? body.mode
       : "generate";
   const prompt = String(body.prompt ?? "").slice(0, 4000);
@@ -181,6 +192,79 @@ Deno.serve(withSentry("native-agent", async (req) => {
     }
   }
 
+  // ── Provision the linked Supabase project ────────────────────────────
+  // Deterministic: the same spec that generation uses becomes tables + RLS in
+  // the user's own Supabase project. No SQL is sent to a model.
+  if (mode === "cloud") {
+    const { data: specRow } = await admin
+      .from("app_specs")
+      .select("spec")
+      .eq("project_id", projectId)
+      .maybeSingle();
+    if (!specRow?.spec) return jsonResponse({ error: "Not a native project" }, 400);
+    const spec = normalizeCloudSpec(specRow.spec as any);
+    if (!isCloudSpec(spec)) {
+      return jsonResponse({
+        error: "cloud_not_enabled",
+        message: "This app has no Supabase auth or data models in its spec.",
+      }, 400);
+    }
+    const link = await loadCloudLink(admin, projectId, userId);
+    if (!link) {
+      return jsonResponse({
+        error: "supabase_not_linked",
+        message: "Link your Supabase project to this OneClick project first.",
+      }, 400);
+    }
+
+    const workspace = await loadProjectFiles(admin, projectId);
+    if (workspace.size === 0) seedBaseFiles(workspace);
+    ensureDesignSystem(workspace);
+    try {
+      const cloud = await provisionCloudRuntime(admin, link, spec);
+      const changed = applyCloudBase(workspace, cloud, spec);
+      await saveProjectFiles(admin, projectId, userId, workspace);
+      await saveAppSpec(admin, projectId, userId, spec, String(spec.language ?? "en"));
+
+      const runId = await createNativeRun(admin, {
+        projectId,
+        userId,
+        prompt: "Provision the linked Supabase backend",
+        model: "cloud",
+        specId: null,
+        stage: "edit",
+      });
+      await updateRun(admin, runId, { status: "code_ready", stage: "code_ready" });
+      await createPlanSteps(
+        admin,
+        projectId,
+        runId,
+        editPlan(`Provisioned ${cloud.tables.length} Supabase tables with RLS`),
+      );
+      await addChatMessage(admin, {
+        projectId,
+        userId,
+        role: "assistant",
+        content:
+          `Supabase is ready in ${cloud.projectRef}: ${cloud.tables.length} ` +
+          "tables with row-level security. Login and signup can use this backend. " +
+          "Build the APK when ready.",
+        metadata: { runId, cloud: true, tables: cloud.tables.map((table) => table.table) },
+      });
+      return jsonResponse({
+        ok: true,
+        projectRef: cloud.projectRef,
+        tables: cloud.tables.map((table) => table.table),
+        changed,
+      });
+    } catch (error) {
+      return jsonResponse({
+        error: "cloud_provision_failed",
+        message: error instanceof Error ? error.message : String(error),
+      }, 400);
+    }
+  }
+
   // ── Localization repair for an existing project ──────────────────────
   if (mode === "i18n") {
     const { data: specRow } = await admin
@@ -253,6 +337,13 @@ Deno.serve(withSentry("native-agent", async (req) => {
     if (!specRow?.spec) return jsonResponse({ error: "Not a native project" }, 400);
     const workspace = await loadProjectFiles(admin, projectId);
     if (workspace.size === 0) return jsonResponse({ error: "No generated files" }, 400);
+    const seedLink = await loadCloudLink(admin, projectId, userId);
+    if (seedLink && isCloudSpec(specRow.spec as any)) {
+      return jsonResponse({
+        error: "seed_unavailable",
+        message: "Demo rows are not inserted into the connected Supabase project.",
+      }, 422);
+    }
 
     try {
       const db = workspace.get("lib/core/storage/local_db.dart") ?? "";
@@ -529,7 +620,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
       .eq("project_id", projectId)
       .maybeSingle();
     if (!specRow?.spec) return jsonResponse({ error: "App spec missing" }, 500);
-    const spec = specRow.spec as any;
+    let spec = specRow.spec as any;
     const repair = body.repair === true || body.repair === "true";
 
     // Ensure every screen's data name has a model so the database step runs.
@@ -575,6 +666,41 @@ Deno.serve(withSentry("native-agent", async (req) => {
       if (failedBuild?.error) repairErrors = failedBuild.error;
     }
 
+    const cloudLink = await loadCloudLink(admin, projectId, userId);
+    let cloud: CloudRuntime | null = null;
+    if (cloudLink) {
+      const before = JSON.stringify(spec);
+      spec = normalizeCloudSpec(spec);
+      if (JSON.stringify(spec) !== before) {
+        await saveAppSpec(admin, projectId, userId, spec, String(spec.language ?? "en"));
+      }
+    }
+    if (cloudLink && isCloudSpec(spec)) {
+      cloud = buildCloudRuntime(cloudLink, spec);
+      if (!workspace.has(CLOUD_CONFIG_PATH)) {
+        try {
+          cloud = await provisionCloudRuntime(admin, cloudLink, spec);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          await addChatMessage(admin, {
+            projectId,
+            userId,
+            role: "assistant",
+            content: `Supabase setup failed: ${message}`,
+            metadata: { runId },
+          }).catch(() => {});
+          return jsonResponse({ done: false, fatal: true, nextStep: 0, error: message });
+        }
+      }
+      applyCloudBase(workspace, cloud, spec);
+    } else if (!cloudLink && isCloudSpec(spec)) {
+      const message =
+        "This app needs Supabase, but no backend is linked. Connect a Supabase " +
+        "project from the app, then retry generation.";
+      return jsonResponse({ done: false, fatal: true, nextStep: 0, error: message });
+    }
+    const cloudPrompt = cloud ? cloudPromptContext(cloud) : undefined;
+
     const result = repair
       ? await runRepairStep({
         workspace,
@@ -586,6 +712,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         tokens: Number(run.tokens ?? 0),
         cost: Number(run.cost_estimate ?? 0),
         errors: repairErrors,
+        cloud: cloudPrompt,
       })
       : await runDirectStep({
         workspace,
@@ -596,6 +723,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
         step: Number(run.generation_step ?? 0),
         tokens: Number(run.tokens ?? 0),
         cost: Number(run.cost_estimate ?? 0),
+        cloud: cloudPrompt,
       });
 
     await saveProjectFiles(admin, projectId, userId, workspace);
@@ -685,7 +813,17 @@ Deno.serve(withSentry("native-agent", async (req) => {
 
   if (mode === "generate") {
     try {
-      const spec = body.spec ?? await compileSpec(prompt, { language: body.language });
+      let spec = body.spec ?? await compileSpec(prompt, { language: body.language });
+      const cloudLink = await loadCloudLink(admin, projectId, userId);
+      if (cloudLink) {
+        spec = normalizeCloudSpec(spec);
+      }
+      if (!cloudLink && isCloudSpec(spec)) {
+        throw new Error(
+          "This app needs a Supabase backend, but no Supabase project is linked. " +
+          "Open Connect backend, link your Supabase project, then run the app again.",
+        );
+      }
       const specId = await saveAppSpec(
         admin,
         projectId,
@@ -700,6 +838,15 @@ Deno.serve(withSentry("native-agent", async (req) => {
         generation_step: 0,
       });
       await createPlanSteps(admin, projectId, runId, generationPlan(spec));
+
+      if (cloudLink) {
+        const cloud = await provisionCloudRuntime(admin, cloudLink, spec);
+        const workspace = await loadProjectFiles(admin, projectId);
+        seedBaseFiles(workspace);
+        ensureDesignSystem(workspace);
+        applyCloudBase(workspace, cloud, spec);
+        await saveProjectFiles(admin, projectId, userId, workspace);
+      }
 
       await addChatMessage(admin, {
         projectId,
@@ -773,7 +920,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await failRun(admin, runId, message).catch(() => {});
-      return jsonResponse({ error: message }, 500);
+      return jsonResponse({ error: "generation_failed", message }, 500);
     }
   }
 
@@ -814,6 +961,10 @@ Deno.serve(withSentry("native-agent", async (req) => {
           status: "generating",
           stage: "repair",
         });
+        const repairLink = await loadCloudLink(admin, projectId, userId);
+        const repairCloud = repairLink && isCloudSpec(spec)
+          ? cloudPromptContext(buildCloudRuntime(repairLink, spec))
+          : undefined;
 
         for await (
           const event of runNativeAgent({
@@ -826,6 +977,7 @@ Deno.serve(withSentry("native-agent", async (req) => {
             prompt,
             spec,
             errors: body.errors,
+            cloud: repairCloud,
           })
         ) {
           send(event);

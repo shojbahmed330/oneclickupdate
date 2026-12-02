@@ -108,7 +108,7 @@ export async function verifyState<T = any>(state: string): Promise<T | null> {
   const ok = await crypto.subtle.verify(
     "HMAC",
     key,
-    b64urlDecode(sigB64),
+    b64urlDecode(sigB64) as unknown as BufferSource,
     new TextEncoder().encode(payloadB64),
   ).catch(() => false);
   if (!ok) return null;

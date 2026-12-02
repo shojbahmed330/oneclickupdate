@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Generated apps may use the user's connected Supabase backend. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="oneclick_app"
         android:name="${applicationName}"

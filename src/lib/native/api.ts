@@ -68,7 +68,14 @@ export async function startNativeRun(args: {
 
   if (!response.ok || !response.body) {
     const text = await response.text().catch(() => "");
-    throw new Error(text.slice(0, 400) || `Agent failed (${response.status})`);
+    let message = text;
+    try {
+      const data = JSON.parse(text);
+      message = String(data?.message ?? data?.error ?? text);
+    } catch {
+      // keep the raw response
+    }
+    throw new Error(message.slice(0, 400) || `Agent failed (${response.status})`);
   }
 
   const contentType = response.headers.get("content-type") ?? "";

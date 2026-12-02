@@ -27,6 +27,51 @@ export type SqlTable = {
   columns: Array<{ name: string; type: string; required: boolean }>;
 };
 
+export type CloudTable = {
+  /** AppSpec model name, also the key the generated app passes to CloudStore. */
+  model: string;
+  /** Prefixed physical table in the connected Supabase project. */
+  table: string;
+  columns: Array<{ name: string; type: string; required: boolean }>;
+};
+
+/**
+ * One Supabase project can hold several OneClick apps. Every app gets its own
+ * table prefix so two apps can both have a "courses" table without colliding.
+ */
+export function cloudTablePrefix(projectId: string): string {
+  const compact = projectId.replace(/-/g, "").toLowerCase();
+  if (!/^[a-f0-9]{8,}$/.test(compact)) {
+    throw new Error("invalid project id for cloud tables");
+  }
+  return `app_${compact.slice(0, 8)}_`;
+}
+
+export function cloudProfilesTable(projectId: string): string {
+  return `${cloudTablePrefix(projectId)}profiles`;
+}
+
+/** Only models that are explicitly stored in Supabase become cloud tables. */
+export function cloudTablesFromSpec(
+  spec: AppSpec,
+  projectId: string,
+): CloudTable[] {
+  const prefix = cloudTablePrefix(projectId);
+  return tablesFromSpec(spec)
+    .filter((table) =>
+      (spec.dataModels ?? []).some((model) =>
+        model.name === table.name && model.storage === "supabase"
+      )
+    )
+    .map((table) => {
+      const name = `${prefix}${table.name}`;
+      if (name.length > 63) {
+        throw new Error(`cloud table name is too long: ${name}`);
+      }
+      return { model: table.name, table: name, columns: table.columns };
+    });
+}
+
 function quoteIdent(value: string): string {
   if (!IDENTIFIER.test(value)) {
     throw new Error(`invalid SQL identifier: ${value}`);
@@ -163,5 +208,105 @@ export function buildSupabaseMigration(spec: AppSpec): string {
     "  values ('avatars', 'avatars', true)",
     "  on conflict (id) do nothing;",
     "",
+  ].join("\n");
+}
+
+function cloudProfilesSql(projectId: string): string {
+  const table = cloudProfilesTable(projectId);
+  const name = quoteIdent(table);
+  return `-- app profile row (one per auth user)
+create table if not exists public.${name} (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  full_name text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.${name} enable row level security;
+grant select, insert, update, delete on table public.${name} to authenticated;
+
+drop policy if exists "${table}_sel" on public.${name};
+create policy "${table}_sel" on public.${name}
+  for select to authenticated using (auth.uid() = id);
+
+drop policy if exists "${table}_ins" on public.${name};
+create policy "${table}_ins" on public.${name}
+  for insert to authenticated with check (auth.uid() = id);
+
+drop policy if exists "${table}_upd" on public.${name};
+create policy "${table}_upd" on public.${name}
+  for update to authenticated using (auth.uid() = id) with check (auth.uid() = id);
+
+drop policy if exists "${table}_del" on public.${name};
+create policy "${table}_del" on public.${name}
+  for delete to authenticated using (auth.uid() = id);
+`;
+}
+
+function cloudTableSql(table: CloudTable): string {
+  const name = quoteIdent(table.table);
+  const columns = table.columns.map((column) =>
+    `  ${quoteIdent(column.name)} ${column.type}` +
+    (column.required ? " not null" : "")
+  );
+  const body = [
+    "  id uuid primary key default gen_random_uuid()",
+    "  user_id uuid not null references auth.users(id) on delete cascade",
+    ...columns,
+    "  created_at timestamptz not null default now()",
+    "  updated_at timestamptz not null default now()",
+  ].join(",\n");
+
+  // `add column if not exists` makes a re-run add fields introduced by a later
+  // spec without touching existing rows.
+  const addColumns = table.columns.map((column) =>
+    `alter table public.${name} add column if not exists ` +
+    `${quoteIdent(column.name)} ${column.type};`
+  ).join("\n");
+
+  return `-- ${table.model}
+create table if not exists public.${name} (
+${body}
+);
+
+${addColumns}
+
+alter table public.${name} enable row level security;
+grant select, insert, update, delete on table public.${name} to authenticated;
+
+drop policy if exists "${table.table}_sel" on public.${name};
+create policy "${table.table}_sel" on public.${name}
+  for select to authenticated using (auth.uid() = user_id);
+
+drop policy if exists "${table.table}_ins" on public.${name};
+create policy "${table.table}_ins" on public.${name}
+  for insert to authenticated with check (auth.uid() = user_id);
+
+drop policy if exists "${table.table}_upd" on public.${name};
+create policy "${table.table}_upd" on public.${name}
+  for update to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+drop policy if exists "${table.table}_del" on public.${name};
+create policy "${table.table}_del" on public.${name}
+  for delete to authenticated using (auth.uid() = user_id);
+
+create index if not exists "${table.table}_uidx" on public.${name} (user_id);
+`;
+}
+
+/**
+ * Schema for the user's own connected Supabase project. It is deterministic,
+ * idempotent and forward-only: no data is dropped, and every table is isolated
+ * with an app prefix so several OneClick apps can share one Supabase project.
+ */
+export function buildCloudSchemaSql(spec: AppSpec, projectId: string): string {
+  const tables = cloudTablesFromSpec(spec, projectId);
+  return [
+    `-- OneClick Studio cloud schema for project ${projectId}.`,
+    "-- Tables are prefixed per app. RLS restricts every row to its auth user.",
+    "",
+    cloudProfilesSql(projectId),
+    ...tables.map(cloudTableSql),
   ].join("\n");
 }

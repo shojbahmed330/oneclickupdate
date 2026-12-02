@@ -6,6 +6,7 @@ import type { AppSpec } from "../_shared/nativeTypes.ts";
 import { requireModelConfig } from "./models.ts";
 import { describeQaErrors, validateNativeProject } from "./qa.ts";
 import { buildFlutterSystemPrompt, buildRepairUserPrompt } from "./prompts/flutter.ts";
+import type { CloudPromptContext } from "./supabaseCloud.ts";
 import { assertWritablePath, type Workspace } from "./tools/fs.ts";
 
 export type DirectEvent = { type: string } & Record<string, unknown>;
@@ -26,6 +27,7 @@ type DirectInput = {
   shellFiles: Record<string, string>;
   fetchImpl: typeof fetch;
   deadline: number;
+  cloud?: CloudPromptContext;
 };
 
 type WrittenScreen = {
@@ -131,6 +133,7 @@ function systemPrompt(input: DirectInput): string {
     files: [...input.workspace.keys()].sort(),
     shellFiles: input.shellFiles,
     errors: input.errors,
+    cloud: input.cloud,
   }) + JSON_RULE;
 }
 

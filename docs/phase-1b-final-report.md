@@ -94,8 +94,10 @@ Final docs commit `0e575a0`.
 
 ## 3. Still open
 
-1. **Phone runtime QA** — install the APK on TECNO KM6 when it is connected,
-   capture per-route screenshots, test taps, 320/390/430 dp and text scale.
+1. **Phone runtime QA** — Phase 2 harness is ready
+   (`scripts/runtime-qa.mjs`, `docs/phase-2-runtime-qa-report.md`); run it when
+   TECNO KM6 is connected. It installs, taps by visible text, captures
+   screenshots and fails on logcat crashes.
 2. **ShopWave regeneration** — StudyHub is the only regenerated proof; ShopWave
    still uses the old base.
 3. **Booking/SaaS archetype live proof** — contracts/composites exist, but no

@@ -1,0 +1,12 @@
+[
+  { "action": "screenshot", "name": "01-onboarding" },
+  { "action": "tapText", "text": "Get started" },
+  { "action": "wait", "ms": 1200 },
+  { "action": "screenshot", "name": "02-signup" },
+  { "action": "tapText", "text": "Sign in" },
+  { "action": "wait", "ms": 1200 },
+  { "action": "screenshot", "name": "03-login" },
+  { "action": "back" },
+  { "action": "wait", "ms": 800 },
+  { "action": "screenshot", "name": "04-back-to-signup" }
+]

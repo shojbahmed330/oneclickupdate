@@ -64,6 +64,19 @@ User's Supabase project
 - Live UI test after deploy: the page loads, `Test connection` with the
   platform URL + anon key shows **“Connection works — Project
   iezlqsacshgxlgptqwhe responded.”** No connection was saved from the UI.
+
+### First real user connection (verified)
+
+A connection was saved from the Studio page:
+
+- `project_ref ewbyivvbdthwqxijvwwi`, status `active`, `secret_kind pat`;
+- secret starts with `v1.` (AES-GCM), length 100, and contains no plaintext
+  `sbp_` prefix;
+- the project's `/auth/v1/health` and `/auth/v1/settings` both return **200**;
+- the connection row and its secret exist, owner-scoped.
+
+No schema or table has been written to the user's project yet. That is the
+next explicit step.
 - Live smoke test with the deployed function:
   - `validate` → `200 {"ok":true,"projectRef":"iezlqsacshgxlgptqwhe"}`
   - `save` with an invalid PAT → `400 {"error":"pat_forbidden"}` (no row)

@@ -41,17 +41,21 @@ export async function validateSupabaseConnection(
   if (!input.anonKey.trim()) return { ok: false, error: "missing_anon_key" };
 
   try {
-    const health = await fetchImpl(`${projectUrl}/auth/v1/health`, {
-      headers: { apikey: input.anonKey },
-    });
+    // Legacy anon keys are JWTs and need an Authorization header; the newer
+    // sb_publishable_* keys are accepted through apikey alone.
+    const headers: Record<string, string> = { apikey: input.anonKey };
+    if (input.anonKey.startsWith("eyJ")) {
+      headers.Authorization = `Bearer ${input.anonKey}`;
+    }
+    const health = await fetchImpl(`${projectUrl}/auth/v1/health`, { headers });
     if (!health.ok) {
       return { ok: false, error: `auth_health_${health.status}` };
     }
-    const rest = await fetchImpl(`${projectUrl}/rest/v1/`, {
-      headers: { apikey: input.anonKey },
+    const settings = await fetchImpl(`${projectUrl}/auth/v1/settings`, {
+      headers,
     });
-    if (!rest.ok) {
-      return { ok: false, error: `rest_${rest.status}` };
+    if (!settings.ok) {
+      return { ok: false, error: `auth_settings_${settings.status}` };
     }
     return { ok: true, projectRef };
   } catch (error) {

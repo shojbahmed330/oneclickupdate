@@ -50,6 +50,7 @@ const Projects = lazy(routeImporters.projects); // formerly /dashboard, now /pro
 const Builder = lazy(() => import("./pages/BuilderV2.tsx")); // new Daytona-backed agent workspace
 const NativeBuilder = lazy(() => import("./pages/NativeBuilder.tsx")); // native Flutter APK pipeline
 const Profile = lazy(routeImporters.profile);
+const SupabaseConnector = lazy(() => import("./pages/SupabaseConnector.tsx"));
 const Shop = lazy(routeImporters.shop);
 const Admin = lazy(routeImporters.admin); // mounted at /admin
 const AdminActivity = lazy(routeImporters.adminActivity);
@@ -170,6 +171,7 @@ const App = () => (
                 <Route path="/native" element={<Lazy heavy><NativeBuilder /></Lazy>} />
 
                 <Route path="/profile" element={<Lazy><Profile /></Lazy>} />
+                <Route path="/connectors/supabase" element={<Lazy><SupabaseConnector /></Lazy>} />
                 <Route path="/shop" element={<Lazy><Shop /></Lazy>} />
 
                 {/* Admin = main admin control center (formerly /admin/shop) */}

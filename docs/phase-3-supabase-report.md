@@ -1,7 +1,7 @@
 # Phase 3 — Supabase connector (user-provided project)
 
 **Date:** 2026-12-02
-**Status:** connector foundation started; live provisioning not run
+**Status:** connector live (validate/save/list); real project connection pending user input
 **Architecture correction:** OneClick does **not** create Supabase projects.
 The user connects their own Supabase project and every generated app writes
 there.
@@ -48,6 +48,25 @@ User's Supabase project
 - never stores or logs keys.
 - Tests: **4/4 pass**.
 
+### Live connector (deployed)
+
+- Migration `20261202010000_supabase_connections.sql` applied to the platform
+  database (additive tables + RLS; no user data touched).
+- `CONNECTOR_ENCRYPTION_KEY` (32-byte AES-GCM key) set as an Edge secret.
+- `supabase-connect` Edge function deployed from
+  `supabase/functions/supabase-connect/`:
+  - `validate` — checks the project URL + anon key;
+  - `save` — validates anon key + PAT, encrypts the PAT, stores metadata and
+    the secret in the service-role-only table;
+  - `list` / `delete` — owner-scoped.
+- Studio page `src/pages/SupabaseConnector.tsx` at `/connectors/supabase`,
+  linked from Profile → Security.
+- Live smoke test with the deployed function:
+  - `validate` → `200 {"ok":true,"projectRef":"iezlqsacshgxlgptqwhe"}`
+  - `save` with an invalid PAT → `400 {"error":"pat_forbidden"}` (no row)
+  - `list` → `200 {"connections":[]}`
+- No platform-owned Supabase project was created; the free-limit issue is gone.
+
 ### Per-app schema + RLS generator
 
 `supabase/functions/native-agent/supabaseSchema.ts`
@@ -58,22 +77,19 @@ User's Supabase project
 - avatars bucket;
 - identifier validation. Tests: **4/4 pass**.
 
-Full native-agent suite: **95 passed, 0 failed**.
+Full native-agent suite: **101 passed, 0 failed** (connector, PAT and crypto
+tests included).
 
-## 3. Decision needed: how the connector authenticates
+## 3. Connector credentials
 
-The connector cannot run migrations with only the anon key. Pick one:
+The chosen model is the **PAT connector**:
 
-| Option | UX | Security | What we store |
-| --- | --- | --- | --- |
-| Supabase PAT (recommended for v1) | user pastes a project-scoped token | encrypted server-side, revocable | encrypted PAT |
-| Service role + DB URL/password | more fields, technical | encrypted server-side | encrypted DB URL |
-| Manual SQL (no secret) | user runs SQL in dashboard | safest, but not automatic | nothing |
-
-For v1 the PAT route is the fastest: user creates a **scoped Supabase access
-token**, pastes it once, we validate the project and run migrations through the
-Management API. The token is encrypted with `CONNECTOR_ENCRYPTION_KEY` and is
-never returned to the client.
+- the user pastes a project/org-scoped Supabase access token once;
+- the token is encrypted with `CONNECTOR_ENCRYPTION_KEY` (AES-GCM) and stored
+  in `supabase_connection_secrets`, which has no client RLS policies;
+- the connector validates the token against the Management API before saving;
+- the app only receives the project URL + anon key;
+- revoking the PAT in Supabase stops provisioning without deleting data.
 
 ## 4. Phone runtime QA
 
@@ -90,9 +106,8 @@ Form submission + dashboard/courses automation is the next QA slice.
 
 ## 5. Not done
 
-- apply the connection migration to the platform database;
-- connector Edge function (save/list/validate) and Studio UI;
-- per-app schema provisioning into a real connected project;
-- RLS integration test with two auth users;
+- a real connection saved by a user (needs their project URL, anon key and PAT);
+- per-app schema provisioning into the connected project;
+- RLS integration test with two auth users in that project;
 - generated app wiring (`--dart-define` + schema header);
 - sync/draft policy and per-app deletion/export.

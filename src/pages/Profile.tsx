@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { m } from "framer-motion";
 import {
-  ArrowLeft, Bell, CreditCard, ImagePlus, KeyRound,
+  ArrowLeft, Bell, CreditCard, Database, ImagePlus, KeyRound,
   Loader2, LogOut, Mail, Save, Shield, Trash2, Upload, User as UserIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -393,6 +393,18 @@ const Profile = () => {
             </section>
 
             <PrivacyDataControls />
+
+            <Link
+              to="/connectors/supabase"
+              className="block rounded-2xl border border-border bg-card p-5 sm:p-6 hover:border-primary/50 transition-colors"
+            >
+              <div className="flex items-center gap-2 text-sm font-semibold mb-1">
+                <Database size={14} className="text-primary" />Supabase connector
+              </div>
+              <p className="text-[12.5px] text-[hsl(var(--foreground-muted))]">
+                Connect your own Supabase project. Generated apps store their data there.
+              </p>
+            </Link>
 
             <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
               <div className="text-sm font-semibold mb-1">Replay onboarding tour</div>

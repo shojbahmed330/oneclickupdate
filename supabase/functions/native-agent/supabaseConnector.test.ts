@@ -22,20 +22,26 @@ Deno.test("extracts the project ref", () => {
 
 Deno.test("validates auth health and REST with the anon key", async () => {
   const calls: string[] = [];
+  const legacyKey = "eyJhbGciOiJIUzI1NiJ9.demo.signature";
   const fakeFetch = ((url: string, init: RequestInit) => {
     calls.push(String(url));
-    assertEquals((init.headers as Record<string, string>).apikey, "anon-key");
+    const headers = init.headers as Record<string, string>;
+    assertEquals(headers.apikey, legacyKey);
+    assertEquals(headers.Authorization, `Bearer ${legacyKey}`);
     return Promise.resolve(new Response("{}", { status: 200 }));
   }) as unknown as typeof fetch;
 
   const result = await validateSupabaseConnection(
-    { projectUrl: URL_VALUE, anonKey: "anon-key" },
+    { projectUrl: URL_VALUE, anonKey: legacyKey },
     fakeFetch,
   );
 
   assertEquals(result.ok, true);
   assertEquals(result.projectRef, REF);
-  assertEquals(calls, [`${URL_VALUE}/auth/v1/health`, `${URL_VALUE}/rest/v1/`]);
+  assertEquals(calls, [
+    `${URL_VALUE}/auth/v1/health`,
+    `${URL_VALUE}/auth/v1/settings`,
+  ]);
 });
 
 Deno.test("rejects a bad anon key", async () => {

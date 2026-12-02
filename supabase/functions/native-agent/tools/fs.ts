@@ -43,6 +43,9 @@ export function assertWritablePath(path: string): string {
   if (path === "pubspec.yaml") {
     throw new ToolError("Use update_pubspec; dependencies are allowlisted.");
   }
+  if (path.startsWith("lib/core/cloud/")) {
+    throw new ToolError("Cloud connector files are generated; do not edit them.");
+  }
   if (!WRITABLE.some((pattern) => pattern.test(path))) {
     throw new ToolError(`write_file is not allowed at ${path}`);
   }

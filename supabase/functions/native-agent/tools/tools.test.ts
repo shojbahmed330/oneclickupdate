@@ -59,6 +59,18 @@ Deno.test("write_file blocks path traversal", () => {
   );
 });
 
+Deno.test("write_file blocks connector-generated cloud files", () => {
+  const workspace = fresh();
+  assertThrows(
+    () => writeFileTool(workspace, {
+      path: "lib/core/cloud/cloud_config.dart",
+      content: "x",
+    }),
+    ToolError,
+    "Cloud connector files",
+  );
+});
+
 Deno.test("edit_file requires a unique match unless replace_all is set", () => {
   const workspace = fresh();
   workspace.set("lib/app/router.dart", "A\nA\n");

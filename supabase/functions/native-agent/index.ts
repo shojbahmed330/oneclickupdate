@@ -726,6 +726,9 @@ Deno.serve(withSentry("native-agent", async (req) => {
         cloud: cloudPrompt,
       });
 
+    // A model must never be able to replace the connector files or the public
+    // key with something it invented.
+    if (cloud) applyCloudBase(workspace, cloud, spec);
     await saveProjectFiles(admin, projectId, userId, workspace);
 
     if (!repair) {

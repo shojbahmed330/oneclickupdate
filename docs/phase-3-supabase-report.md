@@ -173,8 +173,8 @@ the linked project exists and the AppSpec needs accounts or Supabase storage:
 
 ### Verification
 
-- Deno native-agent tests: **109 passed, 0 failed** (was 101; 8 new schema and
-  cloud-base tests).
+- Deno native-agent tests: **110 passed, 0 failed** (was 101; 9 new schema,
+  cloud-base and connector-file protection tests).
 - `npx tsc --noEmit`: **pass**.
 - Web tests: **6 passed / 0 failed** (run from the real `F:\OpenCode` path; the
   `C:\dev` junction breaks Vitest path resolution).

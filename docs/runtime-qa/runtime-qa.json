@@ -1,0 +1,26 @@
+{
+  "apk": "C:\\Users\\rajsh\\Downloads\\StudyHub-DesignSystem.apk",
+  "packageId": "com.oneclickstudio.studyhub",
+  "serial": "1478238576010453",
+  "screenshots": [
+    "docs\\runtime-qa\\01-onboarding.png",
+    "docs\\runtime-qa\\02-signup.png",
+    "docs\\runtime-qa\\03-login.png"
+  ],
+  "steps": [
+    {
+      "action": "tapText",
+      "text": "Get started",
+      "x": 540,
+      "y": 1507
+    },
+    {
+      "action": "tapText",
+      "text": "Sign in",
+      "x": 767,
+      "y": 1596
+    }
+  ],
+  "errors": [],
+  "ok": true
+}

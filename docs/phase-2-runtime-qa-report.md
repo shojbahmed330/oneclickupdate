@@ -41,7 +41,28 @@ The StudyHub steps are in `scripts/runtime-qa.studyhub.json`:
 Unit tests (`node --test scripts/runtime-qa.test.mjs`) cover device parsing,
 XML node parsing and entity decoding: **3/3 pass**.
 
-## 2. How to run when the phone is connected
+## 2. Actual device run (2026-12-02)
+
+Phone: TECNO KM6, serial `1478238576010453`, Android 15.
+
+- The first install failed with `INSTALL_FAILED_UPDATE_INCOMPATIBLE` because an
+  older StudyHub build had a different signature. The test app was uninstalled
+  (`adb uninstall com.oneclickstudio.studyhub`) and reinstalled.
+- Result: **ok, 0 errors**; no `FATAL EXCEPTION`, `E/flutter` or
+  `Unhandled Exception` in logcat.
+- Steps executed: tap `Get started`, tap `Sign in`.
+- Screenshots:
+  - `docs/runtime-qa/01-onboarding.png`
+  - `docs/runtime-qa/02-signup.png`
+  - `docs/runtime-qa/03-login.png`
+- Report JSON: `docs/runtime-qa/runtime-qa.json`.
+
+The onboarding, signup and login screens render correctly in dark mode at the
+phone's 1080×2400 resolution. Form submission and the dashboard/courses flow
+still need extra uiautomator steps (Flutter exposes the four fields as one
+semantics node, so field-level automation needs a dedicated helper).
+
+## 3. How to run when the phone is connected
 
 USB debugging on, then:
 

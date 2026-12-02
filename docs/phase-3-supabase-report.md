@@ -61,6 +61,9 @@ User's Supabase project
   - `list` / `delete` — owner-scoped.
 - Studio page `src/pages/SupabaseConnector.tsx` at `/connectors/supabase`,
   linked from Profile → Security.
+- Live UI test after deploy: the page loads, `Test connection` with the
+  platform URL + anon key shows **“Connection works — Project
+  iezlqsacshgxlgptqwhe responded.”** No connection was saved from the UI.
 - Live smoke test with the deployed function:
   - `validate` → `200 {"ok":true,"projectRef":"iezlqsacshgxlgptqwhe"}`
   - `save` with an invalid PAT → `400 {"error":"pat_forbidden"}` (no row)

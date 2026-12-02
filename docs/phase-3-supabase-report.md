@@ -186,18 +186,22 @@ the linked project exists and the AppSpec needs accounts or Supabase storage:
 - Live two-user RLS test on `app_c10d0000_task`:
   `{"crossUserRows":0,"ownRows":1,"anonStatus":200,"cleanedUp":true}`.
 
-### Blocker on the user's connected project
+### Test-connection blocker (not the end-user flow)
 
-The real connected project is **AndroidAPK** (`ajgrlnqzwwdliaelvgoq`) and is
-currently **INACTIVE/paused**. Supabase refuses to restore it:
+The OAuth connection used for this test belongs to the **platform admin's test
+Supabase account** (`shojbahmed330's Org`), not an end user. Its project
+**AndroidAPK** (`ajgrlnqzwwdliaelvgoq`) is currently **INACTIVE/paused**.
+Supabase refuses to restore it because that admin account already has two
+active free projects.
 
-> reached their maximum limits for the number of active free projects ...
-> (2 project limit)
+This only blocks re-running the live test against that admin project. In the
+product, every user connects **their own** Supabase account through OAuth.
+Generation reads `project_supabase_links.user_id` and calls
+`getValidAccessToken(admin, link.userId)`; it never falls back to the admin or
+platform project. A user with a healthy own project is not affected.
 
-So the OAuth provisioning path correctly stops with the paused-project message
-before touching anything. The user must restore AndroidAPK or pause/upgrade
-another free project, then run generation again. No data was written to the
-paused project.
+To repeat the admin test, restore AndroidAPK or point the test at another
+healthy project. Never ask an end user to restore the admin's project.
 
 ### Files
 

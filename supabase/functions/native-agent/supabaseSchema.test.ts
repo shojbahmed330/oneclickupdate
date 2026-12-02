@@ -123,3 +123,17 @@ Deno.test("cloud profile ids are unique per app", () => {
   assertEquals(two.includes('"app_22222222_profiles"'), true);
   assertEquals(one.includes('"app_22222222_profiles"'), false);
 });
+
+Deno.test("a local password model is never copied to the cloud", () => {
+  const cloudSpec = spec();
+  cloudSpec.dataModels.push({
+    name: "users",
+    storage: "supabase",
+    fields: [
+      { name: "email", type: "text", required: true },
+      { name: "password_hash", type: "text", required: true },
+    ],
+  });
+  const tables = cloudTablesFromSpec(cloudSpec, "8a99562e-f6d8-4afd-bf3a-d4c6b965755c");
+  assertEquals(tables.some((table) => table.model === "users"), false);
+});

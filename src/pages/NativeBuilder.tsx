@@ -248,7 +248,7 @@ const NativeBuilder = () => {
           </div>
           {projectId && (
             <div className="ml-auto">
-              <BackendStatusButton projectId={projectId} />
+              <BackendStatusButton projectId={projectId} native />
             </div>
           )}
         </div>

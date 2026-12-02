@@ -74,6 +74,8 @@ const CLOUD_CONTRACT = `Cloud mode (the user linked this app's Supabase project)
   remove. It adds user_id automatically and RLS scopes every row to that user.
 - lib/main.dart initializes Supabase from cloud_config.dart.
 - Login and signup screens use CloudAuth, never a local password hash.
+- A local user/account model with a password field is replaced by CloudAuth;
+  never create or use a password table.
 - Every data screen uses CloudStore with the exact tables listed below. Do not
   write SQL, do not create tables, and do not invent table names.
 - Never pass id, user_id, created_at or updated_at to CloudStore.insert/update;

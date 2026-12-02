@@ -120,6 +120,32 @@ export async function startNativeRun(args: {
   return { runId, background: false };
 }
 
+export async function provisionNativeBackend(
+  projectId: string,
+): Promise<{ projectRef: string; tables: string[] }> {
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/native-agent`, {
+    method: "POST",
+    headers: await authHeaders(),
+    body: JSON.stringify({ projectId, mode: "cloud" }),
+  });
+  const text = await response.text().catch(() => "");
+  let data: Record<string, unknown> = {};
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // keep the raw response
+  }
+  if (!response.ok) {
+    throw new Error(
+      String(data?.message ?? data?.error ?? text ?? `Provision failed (${response.status})`),
+    );
+  }
+  return {
+    projectRef: String(data?.projectRef ?? ""),
+    tables: Array.isArray(data?.tables) ? data.tables.map(String) : [],
+  };
+}
+
 export async function triggerNativeBuild(
   projectId: string,
   runId: string,

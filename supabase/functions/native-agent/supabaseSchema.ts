@@ -57,12 +57,21 @@ export function cloudTablesFromSpec(
   projectId: string,
 ): CloudTable[] {
   const prefix = cloudTablePrefix(projectId);
+  const authModelNames = new Set(["user", "users", "account", "accounts"]);
   return tablesFromSpec(spec)
-    .filter((table) =>
-      (spec.dataModels ?? []).some((model) =>
-        model.name === table.name && model.storage === "supabase"
-      )
-    )
+    .filter((table) => {
+      const model = (spec.dataModels ?? []).find((item) => item.name === table.name);
+      if (!model || model.storage !== "supabase") return false;
+      // Supabase Auth owns users and passwords. Never copy a local password
+      // hash model into the connected project.
+      if (
+        authModelNames.has(model.name) &&
+        (model.fields ?? []).some((field) => /password|passwd|hash/i.test(field.name))
+      ) {
+        return false;
+      }
+      return true;
+    })
     .map((table) => {
       const name = `${prefix}${table.name}`;
       if (name.length > 63) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Database, Loader2, Check, Unplug, ChevronDown, Plus, RefreshCw } from "lucide-react";
+import { Database, DatabaseZap, Loader2, Check, Unplug, ChevronDown, Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useSupabaseIntegration, type SupabaseProjectInfo } from "@/hooks/useSupabaseIntegration";
+import { provisionNativeBackend } from "@/lib/native/api";
 import { toast } from "@/hooks/use-toast";
 
 /**
@@ -26,7 +27,13 @@ import { toast } from "@/hooks/use-toast";
  * at any time — independent of whether the AI agent emitted the
  * `[[supabase-connect]]` token.
  */
-export const BackendStatusButton = ({ projectId }: { projectId: string }) => {
+export const BackendStatusButton = ({
+  projectId,
+  native = false,
+}: {
+  projectId: string;
+  native?: boolean;
+}) => {
   const {
     connection,
     link,
@@ -126,6 +133,27 @@ export const BackendStatusButton = ({ projectId }: { projectId: string }) => {
     }
   };
 
+  const handleProvision = async () => {
+    setBusy(true);
+    try {
+      const result = await provisionNativeBackend(projectId);
+      toast({
+        title: "Supabase tables ready",
+        description:
+          `${result.tables.length} tables created in ${result.projectRef}. ` +
+          "Regenerate the app once to use CloudAuth/CloudStore in the screens.",
+      });
+    } catch (e: any) {
+      toast({
+        title: "Could not create tables",
+        description: e?.message ?? "Try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <Button variant="ghost" size="sm" className="h-8 gap-1.5 px-2" disabled>
@@ -188,6 +216,16 @@ export const BackendStatusButton = ({ projectId }: { projectId: string }) => {
               <RefreshCw className="h-3.5 w-3.5 mr-2" />
               Switch project
             </DropdownMenuItem>
+            {native && (
+              <DropdownMenuItem
+                onClick={handleProvision}
+                disabled={busy}
+                className="text-xs"
+              >
+                <DatabaseZap className="h-3.5 w-3.5 mr-2" />
+                Create backend tables
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               onClick={handleDisconnect}
               disabled={busy}

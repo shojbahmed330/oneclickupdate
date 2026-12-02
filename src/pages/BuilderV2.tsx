@@ -332,6 +332,7 @@ const ProjectShell = ({
         <div className="flex items-center gap-1 ml-1">
           {isMobile ? (
             <>
+              {showNative && <BackendStatusButton projectId={projectId} />}
               <NotificationBell />
               {!showNative && (
                 <span data-tour="ship-actions">
@@ -342,7 +343,7 @@ const ProjectShell = ({
             </>
           ) : (
             <>
-              {!showNative && <BackendStatusButton projectId={projectId} />}
+              <BackendStatusButton projectId={projectId} />
               {!showNative && (
                 <span data-tour="ship-actions">
                   <ShipActions projectId={projectId} projectName={name} onGithubCommand={sendGithubCommand} />
